@@ -25,12 +25,15 @@ export const OwnerDashboard: React.FC = () => {
     bookings,
     selectedTurfForOwner,
     setSelectedTurfForOwner,
+    authenticatedTurfId,
     ownerKPIs,
     verifyToken,
     checkInBooking,
     toggleSlotOfflineBlock,
     openPassModal,
   } = useTurf();
+
+  const isMasterAccess = authenticatedTurfId === 'all';
 
   const today = getTodayDateString();
   const [tokenInput, setTokenInput] = useState<string>('');
@@ -73,6 +76,12 @@ export const OwnerDashboard: React.FC = () => {
       setVerificationFeedback({
         type: 'error',
         message: `Token "${tokenInput.toUpperCase()}" not found in city system. Check the token ID.`,
+      });
+    } else if (!isMasterAccess && authenticatedTurfId && found.turfId !== authenticatedTurfId) {
+      setVerificationResult(null);
+      setVerificationFeedback({
+        type: 'error',
+        message: `Token ${found.tokenId} belongs to a different venue (${found.turfName}).`,
       });
     } else {
       setVerificationResult(found);
@@ -141,28 +150,37 @@ export const OwnerDashboard: React.FC = () => {
           </p>
         </div>
 
-        {/* Managed Turf Switcher */}
+        {/* Managed Turf Switcher (Master Access) or Assigned Venue Badge */}
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          <label htmlFor="owner-turf-switcher" className="text-xs text-champagne/70 font-semibold whitespace-nowrap hidden sm:block">
-            Viewing:
-          </label>
-          <select
-            id="owner-turf-switcher"
-            value={selectedTurfForOwner}
-            onChange={(e) => {
-              setSelectedTurfForOwner(e.target.value);
-              setVerificationResult(null);
-              setVerificationFeedback(null);
-            }}
-            className="w-full sm:w-auto px-4 py-2.5 rounded-2xl bg-brunswick-900 border border-champagne/25 text-xs sm:text-sm font-bold text-champagne focus:outline-none focus:ring-2 focus:ring-moss cursor-pointer shadow-xs"
-          >
-            <option value="all">Overview: All 8 City Turfs</option>
-            {turfs.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name} ({t.locality})
-              </option>
-            ))}
-          </select>
+          {isMasterAccess ? (
+            <>
+              <label htmlFor="owner-turf-switcher" className="text-xs text-champagne/70 font-semibold whitespace-nowrap hidden sm:block">
+                Viewing:
+              </label>
+              <select
+                id="owner-turf-switcher"
+                value={selectedTurfForOwner}
+                onChange={(e) => {
+                  setSelectedTurfForOwner(e.target.value);
+                  setVerificationResult(null);
+                  setVerificationFeedback(null);
+                }}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-2xl bg-brunswick-900 border border-champagne/25 text-xs sm:text-sm font-bold text-champagne focus:outline-none focus:ring-2 focus:ring-moss cursor-pointer shadow-xs"
+              >
+                <option value="all">Overview: All 8 City Turfs</option>
+                {turfs.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({t.locality})
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-brunswick-900 border border-champagne/25 text-xs font-bold text-champagne">
+              <Lock className="w-3.5 h-3.5 text-moss" />
+              <span>Venue-Scoped Session</span>
+            </span>
+          )}
         </div>
       </div>
 

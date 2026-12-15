@@ -10,6 +10,7 @@ export const OwnerPortalNav: React.FC = () => {
     turfs,
     selectedTurfForOwner,
     setSelectedTurfForOwner,
+    authenticatedTurfId,
     ownerLogout,
     theme,
     toggleTheme,
@@ -17,7 +18,13 @@ export const OwnerPortalNav: React.FC = () => {
     bookings,
   } = useTurf();
 
-  const activeArrivals = bookings.filter((b) => b.status === 'token_active').length;
+  const isMasterAccess = authenticatedTurfId === 'all';
+  const activeTurf = turfs.find((t) => t.id === selectedTurfForOwner);
+  const activeArrivals = bookings.filter(
+    (b) =>
+      b.status === 'token_active' &&
+      (selectedTurfForOwner === 'all' || b.turfId === selectedTurfForOwner)
+  ).length;
 
   return (
     <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-cream/90 dark:bg-brunswick-950/95 border-b border-brunswick/15 dark:border-champagne/15 text-brunswick dark:text-champagne transition-colors">
@@ -46,22 +53,28 @@ export const OwnerPortalNav: React.FC = () => {
           </div>
         </div>
 
-        {/* Center Venue Selector */}
+        {/* Center Venue Selector (Master Access) or Locked Venue Pill */}
         <div className="hidden lg:flex items-center gap-2">
           <Building2 className="w-4 h-4 text-moss" />
           <span className="text-xs text-paynes dark:text-champagne/70 font-medium">Venue:</span>
-          <select
-            value={selectedTurfForOwner}
-            onChange={(e) => setSelectedTurfForOwner(e.target.value)}
-            className="px-3.5 py-1.5 rounded-xl bg-white/90 dark:bg-brunswick-900/90 border border-brunswick/15 dark:border-champagne/20 text-xs font-semibold text-brunswick dark:text-champagne focus:outline-none focus:ring-1 focus:ring-moss cursor-pointer"
-          >
-            <option value="all">All 8 Managed City Venues</option>
-            {turfs.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name} ({t.locality})
-              </option>
-            ))}
-          </select>
+          {isMasterAccess ? (
+            <select
+              value={selectedTurfForOwner}
+              onChange={(e) => setSelectedTurfForOwner(e.target.value)}
+              className="px-3.5 py-1.5 rounded-xl bg-white/90 dark:bg-brunswick-900/90 border border-brunswick/15 dark:border-champagne/20 text-xs font-semibold text-brunswick dark:text-champagne focus:outline-none focus:ring-1 focus:ring-moss cursor-pointer"
+            >
+              <option value="all">All 8 Managed City Venues</option>
+              {turfs.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} ({t.locality})
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="px-3.5 py-1.5 rounded-xl bg-white/90 dark:bg-brunswick-900/90 border border-brunswick/15 dark:border-champagne/20 text-xs font-semibold text-brunswick dark:text-champagne">
+              {activeTurf ? `${activeTurf.name} (${activeTurf.locality})` : 'Assigned Venue'}
+            </span>
+          )}
         </div>
 
         {/* Right Actions: Live Arrivals, Theme/Reset, Public Site Link, Sign Out */}

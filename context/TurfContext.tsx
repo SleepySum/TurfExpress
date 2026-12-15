@@ -33,7 +33,12 @@ interface TurfContextType {
   // Owner Auth Gate
   isOwnerAuthenticated: boolean;
   isOwnerAuthChecking: boolean;
-  ownerLogin: (pin: string) => Promise<{ success: boolean; error?: string }>;
+  authenticatedTurfId: string | null;
+  ownerLogin: (params: {
+    turfId: string;
+    authCode: string;
+    pin: string;
+  }) => Promise<{ success: boolean; turfId?: string; error?: string }>;
   ownerLogout: () => Promise<void>;
   
   // Modals & Active Drawers
@@ -113,6 +118,7 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Owner Authentication Gate State
   const [isOwnerAuthenticated, setIsOwnerAuthenticated] = useState<boolean>(false);
   const [isOwnerAuthChecking, setIsOwnerAuthChecking] = useState<boolean>(true);
+  const [authenticatedTurfId, setAuthenticatedTurfId] = useState<string | null>(null);
 
   // Modals
   const [selectedSlotForBooking, setSelectedSlotForBooking] = useState<TimeSlot | null>(null);
@@ -181,16 +187,22 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // Verify HttpOnly session cookie with server
     fetch('/api/owner/auth', { method: 'GET', credentials: 'same-origin' })
-      .then((res) => (res.ok ? res.json() : { authenticated: false }))
-      .then((data: { authenticated?: boolean }) => {
+      .then((res) => (res.ok ? res.json() : { authenticated: false, turfId: null }))
+      .then((data: { authenticated?: boolean; turfId?: string | null }) => {
         if (!cancelled) {
-          setIsOwnerAuthenticated(Boolean(data.authenticated));
+          const isAuth = Boolean(data.authenticated);
+          setIsOwnerAuthenticated(isAuth);
+          setAuthenticatedTurfId(isAuth ? data.turfId || null : null);
+          if (isAuth && data.turfId && data.turfId !== 'all') {
+            setSelectedTurfForOwner(data.turfId);
+          }
           setIsOwnerAuthChecking(false);
         }
       })
       .catch(() => {
         if (!cancelled) {
           setIsOwnerAuthenticated(false);
+          setAuthenticatedTurfId(null);
           setIsOwnerAuthChecking(false);
         }
       });
@@ -213,23 +225,42 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [bookings]);
 
-  // Owner Login via Server-Side HttpOnly Session Cookie
-  const ownerLogin = async (pin: string): Promise<{ success: boolean; error?: string }> => {
+  // Owner Login via Server-Side HttpOnly Session Cookie (Auth Code + PIN)
+  const ownerLogin = async (params: {
+    turfId: string;
+    authCode: string;
+    pin: string;
+  }): Promise<{ success: boolean; turfId?: string; error?: string }> => {
     try {
       const res = await fetch('/api/owner/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify({ pin: pin.trim() }),
+        body: JSON.stringify({
+          turfId: params.turfId.trim(),
+          authCode: params.authCode.trim().toUpperCase(),
+          pin: params.pin.trim(),
+        }),
       });
-      const data = (await res.json()) as { authenticated?: boolean; error?: string };
+      const data = (await res.json()) as {
+        authenticated?: boolean;
+        turfId?: string;
+        error?: string;
+      };
       if (res.ok && data.authenticated) {
+        const resolvedTurfId = data.turfId || params.turfId;
         setIsOwnerAuthenticated(true);
-        return { success: true };
+        setAuthenticatedTurfId(resolvedTurfId);
+        if (resolvedTurfId === 'all') {
+          setSelectedTurfForOwner(params.turfId || 'all');
+        } else {
+          setSelectedTurfForOwner(resolvedTurfId);
+        }
+        return { success: true, turfId: resolvedTurfId };
       }
       return {
         success: false,
-        error: data.error || 'Access Denied: Invalid Manager PIN.',
+        error: data.error || 'Access Denied: Invalid Owner Auth Code or Security PIN.',
       };
     } catch {
       return {
@@ -241,6 +272,7 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const ownerLogout = async (): Promise<void> => {
     setIsOwnerAuthenticated(false);
+    setAuthenticatedTurfId(null);
     try {
       await fetch('/api/owner/auth', { method: 'DELETE', credentials: 'same-origin' });
     } catch {
@@ -556,6 +588,7 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setSelectedTurfForOwner,
         isOwnerAuthenticated,
         isOwnerAuthChecking,
+        authenticatedTurfId,
         ownerLogin,
         ownerLogout,
         selectedSlotForBooking,

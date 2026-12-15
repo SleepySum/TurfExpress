@@ -3,11 +3,12 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useTurf } from '@/context/TurfContext';
-import { ShieldCheck, Lock, KeyRound, AlertCircle, ArrowRight, ArrowLeft } from 'lucide-react';
+import { ShieldCheck, Lock, KeyRound, BadgeCheck, AlertCircle, ArrowRight, ArrowLeft } from 'lucide-react';
 
 export const OwnerSecurityGate: React.FC = () => {
-  const { ownerLogin, turfs, setSelectedTurfForOwner } = useTurf();
+  const { ownerLogin, turfs } = useTurf();
   const [partnerId, setPartnerId] = useState(turfs[0]?.id || 'big-bounce-govind-nagar');
+  const [authCode, setAuthCode] = useState('');
   const [pin, setPin] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -15,6 +16,10 @@ export const OwnerSecurityGate: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
+    if (!authCode.trim()) {
+      setErrorMsg('Please enter your Owner Auth Code');
+      return;
+    }
     if (!pin.trim()) {
       setErrorMsg('Please enter your Manager Security PIN');
       return;
@@ -23,12 +28,14 @@ export const OwnerSecurityGate: React.FC = () => {
     setIsSubmitting(true);
     setErrorMsg('');
 
-    const res = await ownerLogin(pin);
+    const res = await ownerLogin({
+      turfId: partnerId,
+      authCode,
+      pin,
+    });
     setIsSubmitting(false);
-    if (res.success) {
-      setSelectedTurfForOwner(partnerId);
-    } else {
-      setErrorMsg(res.error || 'Access Denied: Invalid Manager PIN.');
+    if (!res.success) {
+      setErrorMsg(res.error || 'Access Denied: Invalid Owner Auth Code or Security PIN.');
     }
   };
 
@@ -83,7 +90,7 @@ export const OwnerSecurityGate: React.FC = () => {
               Turf Manager Sign In
             </h1>
             <p className="text-xs text-champagne/70 max-w-xs mx-auto leading-relaxed">
-              Authorized access for turf owners, ground managers, and gate check-in operators.
+              Sign in with your venue&apos;s assigned Owner Auth Code and 6-digit Security PIN.
             </p>
           </div>
 
@@ -111,7 +118,33 @@ export const OwnerSecurityGate: React.FC = () => {
                     {t.name} — {t.locality}
                   </option>
                 ))}
+                <option value="all">All 8 Managed City Turfs (Master Access)</option>
               </select>
+            </div>
+
+            {/* Owner Auth Code */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="owner-gate-auth-code" className="text-[11px] font-semibold text-champagne/70 uppercase tracking-wider block">
+                  Owner Auth Code
+                </label>
+                <span className="text-[10px] text-moss font-mono font-bold">
+                  Venue-Scoped
+                </span>
+              </div>
+              <div className="relative">
+                <BadgeCheck className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-champagne/50" />
+                <input
+                  id="owner-gate-auth-code"
+                  type="text"
+                  maxLength={24}
+                  autoComplete="username"
+                  value={authCode}
+                  onChange={(e) => setAuthCode(e.target.value.toUpperCase())}
+                  placeholder="Enter Owner Auth Code (e.g. BBT-XXXX)"
+                  className="w-full pl-11 pr-4 py-3 rounded-2xl bg-brunswick-950/90 border border-champagne/20 font-mono text-sm sm:text-base font-bold text-champagne placeholder-champagne/30 uppercase tracking-widest focus:outline-none focus:border-moss"
+                />
+              </div>
             </div>
 
             {/* Manager PIN */}
@@ -130,10 +163,11 @@ export const OwnerSecurityGate: React.FC = () => {
                   id="owner-gate-pin"
                   type="password"
                   maxLength={16}
+                  inputMode="numeric"
                   autoComplete="current-password"
                   value={pin}
                   onChange={(e) => setPin(e.target.value)}
-                  placeholder="Enter Manager Security PIN"
+                  placeholder="Enter 6-digit Security PIN"
                   className="w-full pl-11 pr-4 py-3 rounded-2xl bg-brunswick-950/90 border border-champagne/20 font-mono text-base font-bold text-champagne placeholder-champagne/30 tracking-widest focus:outline-none focus:border-moss"
                 />
               </div>

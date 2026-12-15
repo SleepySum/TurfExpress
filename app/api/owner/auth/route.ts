@@ -6,6 +6,12 @@ const SESSION_TTL_SECONDS = 60 * 60 * 8; // 8 hours
 const MAX_ATTEMPTS = 5;
 const WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 
+interface OwnerCredential {
+  turfId: string;
+  authCode: string;
+  pin: string;
+}
+
 interface RateLimitEntry {
   count: number;
   resetAt: number;
@@ -26,16 +32,36 @@ function getAuthSecret(): string {
   return globalForAuth.__turfsyncAuthSecret;
 }
 
-function getAllowedPins(): string[] {
-  const envPin = process.env.OWNER_PIN;
-  if (envPin && envPin.trim().length > 0) {
-    return envPin
-      .split(',')
-      .map((p) => p.trim())
-      .filter(Boolean);
+function getAllowedCredentials(): OwnerCredential[] {
+  const jsonRaw = process.env.OWNER_CREDENTIALS_JSON;
+  if (jsonRaw && jsonRaw.trim().length > 0) {
+    try {
+      const parsed = JSON.parse(jsonRaw) as unknown;
+      if (Array.isArray(parsed)) {
+        const valid = parsed.filter(
+          (item): item is OwnerCredential =>
+            Boolean(item) &&
+            typeof item === 'object' &&
+            typeof (item as OwnerCredential).turfId === 'string' &&
+            typeof (item as OwnerCredential).authCode === 'string' &&
+            typeof (item as OwnerCredential).pin === 'string'
+        );
+        if (valid.length > 0) {
+          return valid.map((c) => ({
+            turfId: c.turfId.trim(),
+            authCode: c.authCode.trim().toUpperCase(),
+            pin: c.pin.trim(),
+          }));
+        }
+      }
+    } catch {
+      // Fall through to legacy single-credential env vars
+    }
   }
-  // Server-side fallback only (never shipped in client bundle)
-  return ['8492'];
+
+  const fallbackPin = (process.env.OWNER_PIN || '8492').split(',')[0]?.trim() || '8492';
+  const fallbackCode = (process.env.OWNER_AUTH_CODE || 'TURF-ADMIN').trim().toUpperCase();
+  return [{ turfId: 'all', authCode: fallbackCode, pin: fallbackPin }];
 }
 
 function getAttemptsStore(): Map<string, RateLimitEntry> {
@@ -66,8 +92,11 @@ function timingSafeEqualsString(a: string, b: string): boolean {
   return crypto.timingSafeEqual(hashA, hashB);
 }
 
-function signSessionToken(exp: number): string {
-  const payload = Buffer.from(JSON.stringify({ role: 'owner', exp }), 'utf8').toString('base64url');
+function signSessionToken(turfId: string, exp: number): string {
+  const payload = Buffer.from(
+    JSON.stringify({ role: 'owner', turfId, exp }),
+    'utf8'
+  ).toString('base64url');
   const sig = crypto
     .createHmac('sha256', getAuthSecret())
     .update(payload)
@@ -75,10 +104,10 @@ function signSessionToken(exp: number): string {
   return `${payload}.${sig}`;
 }
 
-function verifySessionToken(token: string | undefined): boolean {
-  if (!token || !token.includes('.')) return false;
+function verifySessionToken(token: string | undefined): { authenticated: boolean; turfId: string | null } {
+  if (!token || !token.includes('.')) return { authenticated: false, turfId: null };
   const [payload, sig] = token.split('.');
-  if (!payload || !sig) return false;
+  if (!payload || !sig) return { authenticated: false, turfId: null };
 
   const expectedSig = crypto
     .createHmac('sha256', getAuthSecret())
@@ -86,27 +115,35 @@ function verifySessionToken(token: string | undefined): boolean {
     .digest('base64url');
 
   if (!timingSafeEqualsString(sig, expectedSig)) {
-    return false;
+    return { authenticated: false, turfId: null };
   }
 
   try {
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
       role?: string;
+      turfId?: string;
       exp?: number;
     };
-    if (parsed.role !== 'owner' || typeof parsed.exp !== 'number') {
-      return false;
+    if (
+      parsed.role !== 'owner' ||
+      typeof parsed.turfId !== 'string' ||
+      typeof parsed.exp !== 'number'
+    ) {
+      return { authenticated: false, turfId: null };
     }
-    return Date.now() < parsed.exp * 1000;
+    if (Date.now() >= parsed.exp * 1000) {
+      return { authenticated: false, turfId: null };
+    }
+    return { authenticated: true, turfId: parsed.turfId };
   } catch {
-    return false;
+    return { authenticated: false, turfId: null };
   }
 }
 
 export async function GET(req: NextRequest) {
   const cookie = req.cookies.get(SESSION_COOKIE_NAME)?.value;
-  const authenticated = verifySessionToken(cookie);
-  return NextResponse.json({ authenticated }, { status: 200 });
+  const session = verifySessionToken(cookie);
+  return NextResponse.json(session, { status: 200 });
 }
 
 export async function POST(req: NextRequest) {
@@ -126,7 +163,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let body: { pin?: unknown };
+  let body: { turfId?: unknown; authCode?: unknown; pin?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -136,35 +173,80 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const submittedTurfId = typeof body.turfId === 'string' ? body.turfId.trim() : '';
+  const submittedAuthCode =
+    typeof body.authCode === 'string' ? body.authCode.trim().toUpperCase() : '';
   const submittedPin = typeof body.pin === 'string' ? body.pin.trim() : '';
-  if (!submittedPin || submittedPin.length > 16) {
+
+  if (!submittedAuthCode || submittedAuthCode.length > 32) {
     return NextResponse.json(
-      { authenticated: false, error: 'Please enter a valid Manager PIN.' },
+      { authenticated: false, error: 'Please enter a valid Owner Auth Code.' },
       { status: 400 }
     );
   }
 
-  const allowedPins = getAllowedPins();
-  const isValid = allowedPins.some((allowed) => timingSafeEqualsString(submittedPin, allowed));
-
-  if (!isValid) {
-    const current = !record || now >= record.resetAt
-      ? { count: 1, resetAt: now + WINDOW_MS }
-      : { count: record.count + 1, resetAt: record.resetAt };
-    attempts.set(ip, current);
-
+  if (!submittedPin || submittedPin.length > 16) {
     return NextResponse.json(
-      { authenticated: false, error: 'Access Denied: Invalid Manager PIN.' },
+      { authenticated: false, error: 'Please enter a valid Manager Security PIN.' },
+      { status: 400 }
+    );
+  }
+
+  const credentials = getAllowedCredentials();
+  let matchedCred: OwnerCredential | null = null;
+
+  for (const cred of credentials) {
+    const codeMatches = timingSafeEqualsString(submittedAuthCode, cred.authCode);
+    const pinMatches = timingSafeEqualsString(submittedPin, cred.pin);
+    if (codeMatches && pinMatches) {
+      matchedCred = cred;
+    }
+  }
+
+  const recordFailure = () => {
+    const current =
+      !record || now >= record.resetAt
+        ? { count: 1, resetAt: now + WINDOW_MS }
+        : { count: record.count + 1, resetAt: record.resetAt };
+    attempts.set(ip, current);
+  };
+
+  if (!matchedCred) {
+    recordFailure();
+    return NextResponse.json(
+      {
+        authenticated: false,
+        error: 'Access Denied: Invalid Owner Auth Code or Security PIN.',
+      },
       { status: 401 }
+    );
+  }
+
+  if (
+    matchedCred.turfId !== 'all' &&
+    submittedTurfId &&
+    submittedTurfId !== matchedCred.turfId
+  ) {
+    recordFailure();
+    return NextResponse.json(
+      {
+        authenticated: false,
+        error: 'Access Denied: This Owner Auth Code is assigned to a different venue.',
+      },
+      { status: 403 }
     );
   }
 
   attempts.delete(ip);
 
+  const sessionTurfId = matchedCred.turfId;
   const exp = Math.floor(now / 1000) + SESSION_TTL_SECONDS;
-  const token = signSessionToken(exp);
+  const token = signSessionToken(sessionTurfId, exp);
 
-  const response = NextResponse.json({ authenticated: true }, { status: 200 });
+  const response = NextResponse.json(
+    { authenticated: true, turfId: sessionTurfId },
+    { status: 200 }
+  );
   response.cookies.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
@@ -177,7 +259,10 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const response = NextResponse.json({ authenticated: false }, { status: 200 });
+  const response = NextResponse.json(
+    { authenticated: false, turfId: null },
+    { status: 200 }
+  );
   response.cookies.set(SESSION_COOKIE_NAME, '', {
     httpOnly: true,
     sameSite: 'lax',
