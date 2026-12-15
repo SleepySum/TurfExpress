@@ -1,16 +1,30 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useTurf } from '@/context/TurfContext';
-import { X, Zap, ShieldCheck, QrCode, CheckCircle2 } from 'lucide-react';
+import { X, Zap, ShieldCheck, CheckCircle2 } from 'lucide-react';
 
 export const HowItWorksModal: React.FC = () => {
   const { isHowItWorksOpen, setIsHowItWorksOpen } = useTurf();
 
+  useEffect(() => {
+    if (!isHowItWorksOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsHowItWorksOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isHowItWorksOpen, setIsHowItWorksOpen]);
+
   if (!isHowItWorksOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-brunswick-950/80 backdrop-blur-md animate-fadeIn">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="How the Pre-Booking Token Model Works"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-brunswick-950/80 backdrop-blur-md animate-fadeIn"
+    >
       <div className="relative w-full max-w-2xl rounded-[32px] bg-cream dark:bg-brunswick-950 border border-brunswick/15 dark:border-champagne/15 shadow-modal overflow-hidden max-h-[92vh] flex flex-col text-brunswick dark:text-champagne">
         
         {/* Header */}

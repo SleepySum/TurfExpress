@@ -6,7 +6,6 @@ import { ArrowUpRight, Moon, Sun, RefreshCw } from 'lucide-react';
 
 interface NavbarProps {
   onScrollToTurfs?: () => void;
-  onScrollToHeroVideo?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ onScrollToTurfs }) => {

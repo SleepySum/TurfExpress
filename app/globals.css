@@ -29,42 +29,42 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.4);
+  background: rgba(91, 117, 140, 0.35);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.7);
+  background: rgba(27, 68, 54, 0.65);
 }
 
 /* Glassmorphism helpers */
 .glass-panel {
-  background: rgba(255, 255, 255, 0.82);
+  background: rgba(246, 244, 235, 0.85);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(226, 232, 240, 0.8);
+  border: 1px solid rgba(27, 68, 54, 0.15);
 }
 
 .dark .glass-panel {
-  background: rgba(26, 29, 33, 0.85);
+  background: rgba(9, 26, 20, 0.88);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(42, 46, 53, 0.8);
+  border: 1px solid rgba(249, 228, 197, 0.15);
 }
 
 .glass-pill {
-  background: rgba(255, 255, 255, 0.75);
+  background: rgba(249, 228, 197, 0.6);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.08);
+  border: 1px solid rgba(27, 68, 54, 0.15);
+  box-shadow: 0 4px 20px -2px rgba(27, 68, 54, 0.08);
 }
 
 .dark .glass-pill {
-  background: rgba(30, 34, 40, 0.75);
+  background: rgba(16, 41, 32, 0.8);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(249, 228, 197, 0.14);
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.35);
 }
 
 /* Boarding pass ticket cutouts */
@@ -77,6 +77,113 @@ body {
 }
 
 .dark .ticket-perforated {
-  background-image: radial-gradient(circle at 0 50%, transparent 12px, #1A1D21 13px),
-                    radial-gradient(circle at 100% 50%, transparent 12px, #1A1D21 13px);
+  background-image: radial-gradient(circle at 0 50%, transparent 12px, #102920 13px),
+                    radial-gradient(circle at 100% 50%, transparent 12px, #102920 13px);
+}
+
+/* Isolate Digital Pass when printing */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .ticket-perforated,
+  .ticket-perforated * {
+    visibility: visible;
+  }
+  .ticket-perforated {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    box-shadow: none !important;
+  }
+}
+
+/* =========================================================
+   8-BIT PIXEL BALL POP & RETRO EXPLOSION ANIMATION
+   ========================================================= */
+.pixel-fx-layer {
+  position: fixed;
+  pointer-events: none;
+  z-index: 9999;
+  image-rendering: pixelated;
+}
+
+.pixel-ball {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  left: -12px;
+  top: -12px;
+  animation: eightBitPop 0.52s steps(6, end) forwards;
+}
+
+.pixel-ball.football {
+  background: transparent;
+  box-shadow:
+    6px 0 #111, 9px 0 #111, 12px 0 #111, 15px 0 #111,
+    3px 3px #111, 6px 3px #fff, 9px 3px #111, 12px 3px #111, 15px 3px #fff, 18px 3px #111,
+    0px 6px #111, 3px 6px #fff, 6px 6px #fff, 9px 6px #111, 12px 6px #fff, 15px 6px #fff, 18px 6px #111, 21px 6px #111,
+    0px 9px #111, 3px 9px #111, 6px 9px #fff, 9px 9px #fff, 12px 9px #fff, 15px 9px #111, 18px 9px #fff, 21px 9px #111,
+    0px 12px #111, 3px 12px #111, 6px 12px #fff, 9px 12px #111, 12px 12px #111, 15px 12px #fff, 18px 12px #fff, 21px 12px #111,
+    0px 15px #111, 3px 15px #fff, 6px 15px #fff, 9px 15px #111, 12px 15px #fff, 15px 15px #fff, 18px 15px #111, 21px 15px #111,
+    3px 18px #111, 6px 18px #fff, 9px 18px #fff, 12px 18px #fff, 15px 18px #fff, 18px 18px #111,
+    6px 21px #111, 9px 21px #111, 12px 21px #111, 15px 21px #111;
+}
+
+.pixel-ball.cricket {
+  background: transparent;
+  box-shadow:
+    6px 0 #5c1010, 9px 0 #8a1919, 12px 0 #5c1010, 15px 0 #5c1010,
+    3px 3px #5c1010, 6px 3px #d92b2b, 9px 3px #f5e6d3, 12px 3px #b81d1d, 15px 3px #b81d1d, 18px 3px #5c1010,
+    0px 6px #5c1010, 3px 6px #ff5959, 6px 6px #d92b2b, 9px 6px #f5e6d3, 12px 6px #b81d1d, 15px 6px #b81d1d, 18px 6px #8a1919, 21px 6px #5c1010,
+    0px 9px #5c1010, 3px 9px #d92b2b, 6px 9px #d92b2b, 9px 9px #f5e6d3, 12px 9px #b81d1d, 15px 9px #b81d1d, 18px 9px #8a1919, 21px 9px #5c1010,
+    0px 12px #5c1010, 3px 12px #d92b2b, 6px 12px #b81d1d, 9px 12px #f5e6d3, 12px 12px #b81d1d, 15px 12px #8a1919, 18px 12px #8a1919, 21px 12px #5c1010,
+    0px 15px #5c1010, 3px 15px #b81d1d, 6px 15px #b81d1d, 9px 15px #f5e6d3, 12px 15px #8a1919, 15px 15px #8a1919, 18px 15px #5c1010, 21px 15px #5c1010,
+    3px 18px #5c1010, 6px 18px #8a1919, 9px 18px #f5e6d3, 12px 18px #8a1919, 15px 18px #5c1010, 18px 18px #5c1010,
+    6px 21px #5c1010, 9px 21px #5c1010, 12px 21px #5c1010, 15px 21px #5c1010;
+}
+
+@keyframes eightBitPop {
+  0% {
+    transform: translate(0, 0) scale(0.4);
+    opacity: 1;
+  }
+  45% {
+    transform: translate(0, -34px) scale(1.25);
+    opacity: 1;
+  }
+  75% {
+    transform: translate(0, -28px) scale(1.35);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(0, -30px) scale(1.6);
+    opacity: 0;
+  }
+}
+
+.pixel-spark {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  left: -2.5px;
+  top: -30px;
+  opacity: 0;
+  animation: eightBitBurst 0.36s steps(4, end) 0.42s forwards;
+}
+
+@keyframes eightBitBurst {
+  0% {
+    transform: translate(0, 0) scale(1.2);
+    opacity: 1;
+  }
+  70% {
+    transform: translate(var(--dx), var(--dy)) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(var(--dx) * 1.25), calc(var(--dy) * 1.25)) scale(0);
+    opacity: 0;
+  }
 }

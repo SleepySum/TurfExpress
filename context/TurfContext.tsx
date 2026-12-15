@@ -1,13 +1,12 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import {
   Turf,
   TimeSlot,
   Booking,
   FilterState,
   OwnerKPIs,
-  SportType,
 } from '@/types/turf';
 import {
   INITIAL_TURFS,
@@ -15,20 +14,27 @@ import {
   INITIAL_BOOKINGS,
   getTodayDateString,
 } from '@/data/mockTurfs';
+import {
+  safeStorageGet,
+  safeStorageSet,
+  safeStorageRemove,
+  sanitizeText,
+  validateAndSanitizeSlots,
+  validateAndSanitizeBookings,
+} from '@/lib/storageValidation';
 
 interface TurfContextType {
   turfs: Turf[];
   slots: TimeSlot[];
   bookings: Booking[];
-  activeRole: 'player' | 'owner';
-  setRole: (role: 'player' | 'owner') => void;
   selectedTurfForOwner: string;
   setSelectedTurfForOwner: (turfId: string) => void;
 
   // Owner Auth Gate
   isOwnerAuthenticated: boolean;
-  ownerLogin: (pin: string) => boolean;
-  ownerLogout: () => void;
+  isOwnerAuthChecking: boolean;
+  ownerLogin: (pin: string) => Promise<{ success: boolean; error?: string }>;
+  ownerLogout: () => Promise<void>;
   
   // Modals & Active Drawers
   selectedSlotForBooking: TimeSlot | null;
@@ -67,31 +73,46 @@ interface TurfContextType {
   toggleTheme: () => void;
 
   // Computed
+  isHydrated: boolean;
   ownerKPIs: OwnerKPIs;
   totalAvailableSlotsToday: number;
 }
 
 const TurfContext = createContext<TurfContextType | undefined>(undefined);
 
-// Generate 6-char token like #TR-8492K
-const generateTokenId = (): string => {
+// Generate unique 6-char token like #TR-8492K without collisions
+const generateTokenId = (existingTokens: Set<string>): string => {
   const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-  let code = '';
-  for (let i = 0; i < 5; i++) {
-    code += chars.charAt(Math.floor(Math.random() * chars.length));
+  for (let attempt = 0; attempt < 25; attempt++) {
+    let code = '';
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const bytes = new Uint32Array(5);
+      crypto.getRandomValues(bytes);
+      for (let i = 0; i < 5; i++) {
+        code += chars.charAt(bytes[i] % chars.length);
+      }
+    } else {
+      for (let i = 0; i < 5; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+    }
+    const candidate = `#TR-${code}`;
+    if (!existingTokens.has(candidate)) {
+      return candidate;
+    }
   }
-  return `#TR-${code}`;
+  return `#TR-${Date.now().toString(36).slice(-5).toUpperCase()}`;
 };
 
 export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [turfs] = useState<Turf[]>(INITIAL_TURFS);
   const [slots, setSlots] = useState<TimeSlot[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const [activeRole, setActiveRole] = useState<'player' | 'owner'>('player');
   const [selectedTurfForOwner, setSelectedTurfForOwner] = useState<string>('big-bounce-govind-nagar');
 
   // Owner Authentication Gate State
   const [isOwnerAuthenticated, setIsOwnerAuthenticated] = useState<boolean>(false);
+  const [isOwnerAuthChecking, setIsOwnerAuthChecking] = useState<boolean>(true);
 
   // Modals
   const [selectedSlotForBooking, setSelectedSlotForBooking] = useState<TimeSlot | null>(null);
@@ -111,80 +132,126 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Dark/Light Theme
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const hasLoadedStorageRef = useRef<boolean>(false);
+  const isHydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
   // Initialize from LocalStorage or Defaults
   useEffect(() => {
-    const savedSlots = localStorage.getItem('turf_slots_nashik_v3');
-    const savedBookings = localStorage.getItem('turf_bookings_nashik_v3');
-    const savedTheme = localStorage.getItem('turf_theme_v1');
-    const savedOwnerAuth = localStorage.getItem('turf_owner_auth_v1');
+    // Purge legacy keys containing old predefined mock passes/dates
+    safeStorageRemove('turf_slots_v1');
+    safeStorageRemove('turf_bookings_v1');
+    safeStorageRemove('turf_slots_nashik_v3');
+    safeStorageRemove('turf_bookings_nashik_v3');
+    safeStorageRemove('turf_owner_auth_v1');
 
-    if (savedOwnerAuth === 'true') {
-      setIsOwnerAuthenticated(true);
-    }
+    const savedSlots = safeStorageGet('turf_slots_nashik_v4');
+    const savedBookings = safeStorageGet('turf_bookings_nashik_v4');
+    const savedTheme = safeStorageGet('turf_theme_v1');
 
-    if (savedSlots) {
-      try {
-        setSlots(JSON.parse(savedSlots));
-      } catch {
-        setSlots(generateInitialSlots());
+    let cancelled = false;
+
+    // Hydrate local state asynchronously so effect doesn't trigger synchronous cascading renders
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      const canonicalSlots = generateInitialSlots();
+      const hydratedSlots = validateAndSanitizeSlots(savedSlots, canonicalSlots);
+      const hydratedBookings = validateAndSanitizeBookings(
+        savedBookings,
+        INITIAL_TURFS,
+        canonicalSlots,
+        INITIAL_BOOKINGS
+      );
+
+      hasLoadedStorageRef.current = true;
+      setSlots(hydratedSlots);
+      setBookings(hydratedBookings);
+
+      if (savedTheme === 'dark') {
+        setTheme('dark');
+        document.documentElement.classList.add('dark');
+      } else {
+        setTheme('light');
+        document.documentElement.classList.remove('dark');
       }
-    } else {
-      setSlots(generateInitialSlots());
-    }
+    });
 
-    if (savedBookings) {
-      try {
-        setBookings(JSON.parse(savedBookings));
-      } catch {
-        setBookings(INITIAL_BOOKINGS);
-      }
-    } else {
-      setBookings(INITIAL_BOOKINGS);
-    }
+    // Verify HttpOnly session cookie with server
+    fetch('/api/owner/auth', { method: 'GET', credentials: 'same-origin' })
+      .then((res) => (res.ok ? res.json() : { authenticated: false }))
+      .then((data: { authenticated?: boolean }) => {
+        if (!cancelled) {
+          setIsOwnerAuthenticated(Boolean(data.authenticated));
+          setIsOwnerAuthChecking(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setIsOwnerAuthenticated(false);
+          setIsOwnerAuthChecking(false);
+        }
+      });
 
-    if (savedTheme === 'dark') {
-      setTheme('dark');
-      document.documentElement.classList.add('dark');
-    } else {
-      setTheme('light');
-      document.documentElement.classList.remove('dark');
-    }
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Save to LocalStorage
+  // Save to LocalStorage only after storage hydration has completed
   useEffect(() => {
-    if (slots.length > 0) {
-      localStorage.setItem('turf_slots_nashik_v3', JSON.stringify(slots));
+    if (hasLoadedStorageRef.current && slots.length > 0) {
+      safeStorageSet('turf_slots_nashik_v4', JSON.stringify(slots));
     }
   }, [slots]);
 
   useEffect(() => {
-    if (bookings.length > 0) {
-      localStorage.setItem('turf_bookings_nashik_v3', JSON.stringify(bookings));
+    if (hasLoadedStorageRef.current) {
+      safeStorageSet('turf_bookings_nashik_v4', JSON.stringify(bookings));
     }
   }, [bookings]);
 
-  // Owner Login with PIN
-  const ownerLogin = (pin: string): boolean => {
-    const validPins = ['8492', '1234', 'admin', '8492K'];
-    if (validPins.includes(pin.trim())) {
-      setIsOwnerAuthenticated(true);
-      localStorage.setItem('turf_owner_auth_v1', 'true');
-      return true;
+  // Owner Login via Server-Side HttpOnly Session Cookie
+  const ownerLogin = async (pin: string): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const res = await fetch('/api/owner/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ pin: pin.trim() }),
+      });
+      const data = (await res.json()) as { authenticated?: boolean; error?: string };
+      if (res.ok && data.authenticated) {
+        setIsOwnerAuthenticated(true);
+        return { success: true };
+      }
+      return {
+        success: false,
+        error: data.error || 'Access Denied: Invalid Manager PIN.',
+      };
+    } catch {
+      return {
+        success: false,
+        error: 'Unable to reach authentication server. Please try again.',
+      };
     }
-    return false;
   };
 
-  const ownerLogout = () => {
+  const ownerLogout = async (): Promise<void> => {
     setIsOwnerAuthenticated(false);
-    localStorage.removeItem('turf_owner_auth_v1');
+    try {
+      await fetch('/api/owner/auth', { method: 'DELETE', credentials: 'same-origin' });
+    } catch {
+      // Ignore network errors during client state clear
+    }
   };
 
   const toggleTheme = () => {
     setTheme((prev) => {
       const next = prev === 'light' ? 'dark' : 'light';
-      localStorage.setItem('turf_theme_v1', next);
+      safeStorageSet('turf_theme_v1', next);
       if (next === 'dark') {
         document.documentElement.classList.add('dark');
       } else {
@@ -224,20 +291,61 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }): Booking => {
     const slot = slots.find((s) => s.id === params.slotId);
     if (!slot) throw new Error('Slot not found');
+    if (slot.status !== 'available') {
+      throw new Error('This time slot is no longer available. Please select another slot.');
+    }
 
     const turf = turfs.find((t) => t.id === slot.turfId);
     if (!turf) throw new Error('Turf not found');
 
-    const additionalSlots = (params.additionalSlotIds || [])
-      .map((id) => slots.find((s) => s.id === id))
-      .filter((s): s is TimeSlot => Boolean(s));
+    // Deduplicate and strictly validate consecutive adjacent slots on same turf/sport/date
+    const uniqueExtraIds = Array.from(new Set(params.additionalSlotIds || []))
+      .filter((id) => id !== slot.id)
+      .slice(0, 3);
+
+    const additionalSlots: TimeSlot[] = [];
+    let prevSlot = slot;
+    for (const extraId of uniqueExtraIds) {
+      const candidate = slots.find((s) => s.id === extraId);
+      if (
+        !candidate ||
+        candidate.status !== 'available' ||
+        candidate.turfId !== slot.turfId ||
+        candidate.sport !== slot.sport ||
+        candidate.date !== slot.date ||
+        candidate.startTime !== prevSlot.endTime
+      ) {
+        throw new Error('One or more selected consecutive hours are no longer available.');
+      }
+      additionalSlots.push(candidate);
+      prevSlot = candidate;
+    }
+
+    const cleanName = sanitizeText(params.playerName, 80);
+    if (!cleanName) throw new Error('Please enter a valid player name.');
+
+    const digitsOnly = params.playerPhone.replace(/\D/g, '');
+    const normalizedPhone =
+      digitsOnly.length === 12 && digitsOnly.startsWith('91')
+        ? digitsOnly.slice(2)
+        : digitsOnly;
+    if (!/^\d{10}$/.test(normalizedPhone)) {
+      throw new Error('Please enter a valid 10-digit mobile number.');
+    }
+
+    const cleanEmail = sanitizeText(params.playerEmail, 120);
+    const cleanNotes = sanitizeText(params.specialNotes, 200);
+    const clampedTeamSize =
+      typeof params.teamSize === 'number' && Number.isFinite(params.teamSize)
+        ? Math.min(30, Math.max(1, Math.round(params.teamSize)))
+        : 10;
 
     const allSlots = [slot, ...additionalSlots];
     const allSlotIds = allSlots.map((s) => s.id);
 
     const totalAmount = allSlots.reduce((sum, s) => sum + s.price, 0);
     const depositPaid = allSlots.reduce((sum, s) => sum + s.tokenDeposit, 0);
-    const balanceDue = totalAmount - depositPaid;
+    const balanceDue = Math.max(0, totalAmount - depositPaid);
 
     const startDisplay = slot.displayTime.split('-')[0]?.trim() || slot.startTime;
     const lastSlot = allSlots[allSlots.length - 1];
@@ -249,7 +357,8 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
         : slot.displayTime;
 
     const newBookingId = `book-${Date.now()}`;
-    const tokenId = generateTokenId();
+    const existingTokens = new Set(bookings.map((b) => b.tokenId.toUpperCase()));
+    const tokenId = generateTokenId(existingTokens);
     const txnId = `UPI-${Math.floor(1000000000 + Math.random() * 9000000000)}`;
 
     const newBooking: Booking = {
@@ -263,14 +372,14 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
       sport: slot.sport,
       date: slot.date,
       slotId: slot.id,
-      additionalSlotIds: params.additionalSlotIds,
+      additionalSlotIds: uniqueExtraIds.length > 0 ? uniqueExtraIds : undefined,
       durationHours: durationCount,
       timeSlotDisplay,
-      playerName: params.playerName,
-      playerPhone: params.playerPhone,
-      playerEmail: params.playerEmail,
-      teamSize: params.teamSize || 10,
-      specialNotes: params.specialNotes,
+      playerName: cleanName,
+      playerPhone: `+91 ${normalizedPhone.slice(0, 5)} ${normalizedPhone.slice(5)}`,
+      playerEmail: cleanEmail || `${cleanName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'player'}@turfsync.in`,
+      teamSize: clampedTeamSize,
+      specialNotes: cleanNotes || undefined,
       totalAmount,
       depositPaid,
       balanceDue,
@@ -367,7 +476,7 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const cancelBooking = (bookingId: string) => {
     const booking = bookings.find((b) => b.id === bookingId);
-    if (!booking) return;
+    if (!booking || booking.status === 'checked_in' || booking.status === 'cancelled') return;
 
     setBookings((prev) =>
       prev.map((b) => (b.id === bookingId ? { ...b, status: 'cancelled' } : b))
@@ -382,8 +491,15 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const resetDemoData = () => {
-    localStorage.removeItem('turf_slots_v1');
-    localStorage.removeItem('turf_bookings_v1');
+    safeStorageRemove('turf_slots_v1');
+    safeStorageRemove('turf_bookings_v1');
+    safeStorageRemove('turf_slots_nashik_v3');
+    safeStorageRemove('turf_bookings_nashik_v3');
+    safeStorageRemove('turf_slots_nashik_v4');
+    safeStorageRemove('turf_bookings_nashik_v4');
+    setSelectedSlotForBooking(null);
+    setSelectedBookingForPass(null);
+    setFilterState((prev) => ({ ...prev, date: getTodayDateString() }));
     setSlots(generateInitialSlots());
     setBookings(INITIAL_BOOKINGS);
   };
@@ -436,11 +552,10 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
         turfs,
         slots,
         bookings,
-        activeRole,
-        setRole: setActiveRole,
         selectedTurfForOwner,
         setSelectedTurfForOwner,
         isOwnerAuthenticated,
+        isOwnerAuthChecking,
         ownerLogin,
         ownerLogout,
         selectedSlotForBooking,
@@ -463,6 +578,7 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setFilterState,
         theme,
         toggleTheme,
+        isHydrated,
         ownerKPIs,
         totalAvailableSlotsToday,
       }}

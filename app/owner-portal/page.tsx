@@ -8,7 +8,19 @@ import { OwnerDashboard } from '@/components/OwnerDashboard';
 import { DigitalPassModal } from '@/components/DigitalPassModal';
 
 export default function OwnerPortalPage() {
-  const { isOwnerAuthenticated } = useTurf();
+  const { isOwnerAuthenticated, isOwnerAuthChecking } = useTurf();
+
+  // Wait for server-side session verification before deciding view
+  if (isOwnerAuthChecking) {
+    return (
+      <div className="min-h-screen bg-cream dark:bg-brunswick-950 text-brunswick dark:text-champagne flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3 text-xs font-semibold text-paynes dark:text-champagne/70">
+          <div className="w-6 h-6 border-2 border-moss/30 border-t-moss rounded-full animate-spin" />
+          <span>Verifying Partner Session...</span>
+        </div>
+      </div>
+    );
+  }
 
   // If not authenticated, show the restricted security gate / login
   if (!isOwnerAuthenticated) {

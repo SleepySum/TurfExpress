@@ -6,29 +6,30 @@ import { useTurf } from '@/context/TurfContext';
 import { ShieldCheck, Lock, KeyRound, AlertCircle, ArrowRight, ArrowLeft } from 'lucide-react';
 
 export const OwnerSecurityGate: React.FC = () => {
-  const { ownerLogin, turfs } = useTurf();
-  const [partnerId, setPartnerId] = useState('turf-1');
+  const { ownerLogin, turfs, setSelectedTurfForOwner } = useTurf();
+  const [partnerId, setPartnerId] = useState(turfs[0]?.id || 'big-bounce-govind-nagar');
   const [pin, setPin] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!pin.trim()) {
-      setErrorMsg('Please enter your 4-digit Manager PIN');
+      setErrorMsg('Please enter your Manager Security PIN');
       return;
     }
 
     setIsSubmitting(true);
     setErrorMsg('');
 
-    setTimeout(() => {
-      const success = ownerLogin(pin);
-      if (!success) {
-        setIsSubmitting(false);
-        setErrorMsg('Access Denied: Invalid Manager PIN. (Use demo PIN: 8492)');
-      }
-    }, 600);
+    const res = await ownerLogin(pin);
+    setIsSubmitting(false);
+    if (res.success) {
+      setSelectedTurfForOwner(partnerId);
+    } else {
+      setErrorMsg(res.error || 'Access Denied: Invalid Manager PIN.');
+    }
   };
 
   return (
@@ -96,10 +97,11 @@ export const OwnerSecurityGate: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Venue Selector */}
             <div>
-              <label className="text-[11px] font-semibold text-champagne/70 uppercase tracking-wider block mb-1.5">
+              <label htmlFor="owner-gate-venue" className="text-[11px] font-semibold text-champagne/70 uppercase tracking-wider block mb-1.5">
                 Select Your Managed Venue
               </label>
               <select
+                id="owner-gate-venue"
                 value={partnerId}
                 onChange={(e) => setPartnerId(e.target.value)}
                 className="w-full px-4 py-3 rounded-2xl bg-brunswick-950/90 border border-champagne/20 text-sm font-semibold text-champagne focus:outline-none focus:ring-2 focus:ring-moss cursor-pointer"
@@ -115,21 +117,23 @@ export const OwnerSecurityGate: React.FC = () => {
             {/* Manager PIN */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-[11px] font-semibold text-champagne/70 uppercase tracking-wider block">
+                <label htmlFor="owner-gate-pin" className="text-[11px] font-semibold text-champagne/70 uppercase tracking-wider block">
                   Manager Security PIN
                 </label>
                 <span className="text-[10px] text-moss font-mono font-bold">
-                  Demo PIN: 8492
+                  Server-Verified
                 </span>
               </div>
               <div className="relative">
                 <KeyRound className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-champagne/50" />
                 <input
+                  id="owner-gate-pin"
                   type="password"
-                  maxLength={6}
+                  maxLength={16}
+                  autoComplete="current-password"
                   value={pin}
                   onChange={(e) => setPin(e.target.value)}
-                  placeholder="Enter 4-digit PIN (e.g. 8492)"
+                  placeholder="Enter Manager Security PIN"
                   className="w-full pl-11 pr-4 py-3 rounded-2xl bg-brunswick-950/90 border border-champagne/20 font-mono text-base font-bold text-champagne placeholder-champagne/30 tracking-widest focus:outline-none focus:border-moss"
                 />
               </div>
@@ -156,35 +160,19 @@ export const OwnerSecurityGate: React.FC = () => {
             </button>
           </form>
 
-          {/* Demo Testing Helper */}
+          {/* Security Notice */}
           <div className="pt-2 border-t border-champagne/15 text-center">
             <p className="text-[11px] text-champagne/60">
-              For testing, click to auto-fill:
+              Protected by HttpOnly signed session cookies and brute-force rate limiting.
             </p>
-            <div className="flex items-center justify-center gap-2 mt-2">
-              <button
-                type="button"
-                onClick={() => setPin('8492')}
-                className="px-3 py-1 rounded-full bg-brunswick-950 hover:bg-brunswick-800 text-xs font-mono text-moss transition border border-champagne/15"
-              >
-                PIN: 8492
-              </button>
-              <button
-                type="button"
-                onClick={() => setPin('1234')}
-                className="px-3 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-300 transition"
-              >
-                PIN: 1234
-              </button>
-            </div>
           </div>
 
         </div>
       </div>
 
       {/* Footer */}
-      <div className="p-6 text-center text-xs text-slate-600 relative z-10">
-        Horizon TurfOS • Private Infrastructure for Sports Court Operators • End-to-End Encrypted
+      <div className="p-6 text-center text-xs text-champagne/50 relative z-10">
+        TurfSync PartnerOS • Private Infrastructure for Sports Court Operators • Signed Session Security
       </div>
     </div>
   );

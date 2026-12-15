@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useTurf } from '@/context/TurfContext';
+import { TimeSlot, Turf } from '@/types/turf';
 import confetti from 'canvas-confetti';
 import {
   X,
@@ -12,12 +13,38 @@ import {
   Calendar,
   AlertCircle,
   Lock,
-  CheckCircle2,
   Hourglass,
 } from 'lucide-react';
 
 export const PreBookingModal: React.FC = () => {
-  const { selectedSlotForBooking, closeBookingModal, createBooking, turfs, slots } = useTurf();
+  const { selectedSlotForBooking, closeBookingModal, turfs } = useTurf();
+  if (!selectedSlotForBooking) return null;
+
+  const turf = turfs.find((t) => t.id === selectedSlotForBooking.turfId);
+  if (!turf) return null;
+
+  return (
+    <PreBookingModalContent
+      key={selectedSlotForBooking.id}
+      selectedSlotForBooking={selectedSlotForBooking}
+      turf={turf}
+      closeBookingModal={closeBookingModal}
+    />
+  );
+};
+
+interface PreBookingModalContentProps {
+  selectedSlotForBooking: TimeSlot;
+  turf: Turf;
+  closeBookingModal: () => void;
+}
+
+const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
+  selectedSlotForBooking,
+  turf,
+  closeBookingModal,
+}) => {
+  const { createBooking, slots } = useTurf();
 
   const [selectedHours, setSelectedHours] = useState<number>(1);
   const [playerName, setPlayerName] = useState('');
@@ -28,12 +55,34 @@ export const PreBookingModal: React.FC = () => {
   const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'GPay' | 'PhonePe' | 'Card'>('UPI');
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const paymentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Reset hours to 1 whenever a new slot is chosen
-  useEffect(() => {
-    setSelectedHours(1);
+  const handleClose = useCallback(() => {
+    if (paymentTimerRef.current) {
+      clearTimeout(paymentTimerRef.current);
+      paymentTimerRef.current = null;
+    }
+    setIsProcessing(false);
     setErrorMsg('');
-  }, [selectedSlotForBooking?.id]);
+    closeBookingModal();
+  }, [closeBookingModal]);
+
+  // Clear pending payment timer on unmount and support Escape key dismissal
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (paymentTimerRef.current) {
+        clearTimeout(paymentTimerRef.current);
+        paymentTimerRef.current = null;
+      }
+    };
+  }, [handleClose]);
 
   // Find all slots for the selected turf, sport, and date sorted by time
   const sameCourtSlots = useMemo(() => {
@@ -134,11 +183,6 @@ export const PreBookingModal: React.FC = () => {
     return options;
   }, [selectedSlotForBooking, sameCourtSlots, startIndex]);
 
-  if (!selectedSlotForBooking) return null;
-
-  const turf = turfs.find((t) => t.id === selectedSlotForBooking.turfId);
-  if (!turf) return null;
-
   const currentOption =
     durationOptions.find((o) => o.hours === selectedHours && o.available) || durationOptions[0];
   const currentSlots = currentOption.slots;
@@ -149,12 +193,26 @@ export const PreBookingModal: React.FC = () => {
 
   const handlePayAndLock = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!playerName.trim()) {
+    if (isProcessing) return;
+
+    const trimmedName = playerName.trim();
+    if (!trimmedName) {
       setErrorMsg('Please enter your full name');
       return;
     }
-    if (!playerPhone.trim() || playerPhone.length < 10) {
+
+    const digitsOnly = playerPhone.replace(/\D/g, '');
+    const normalizedPhone =
+      digitsOnly.length === 12 && digitsOnly.startsWith('91')
+        ? digitsOnly.slice(2)
+        : digitsOnly;
+    if (!/^\d{10}$/.test(normalizedPhone)) {
       setErrorMsg('Please enter a valid 10-digit mobile number');
+      return;
+    }
+
+    if (playerEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(playerEmail.trim())) {
+      setErrorMsg('Please enter a valid email address');
       return;
     }
 
@@ -164,19 +222,27 @@ export const PreBookingModal: React.FC = () => {
     const additionalSlotIds = currentSlots.slice(1).map((s) => s.id);
 
     // Simulate fast 1.4s UPI bank verification and token generation
-    setTimeout(() => {
+    paymentTimerRef.current = setTimeout(() => {
+      paymentTimerRef.current = null;
       try {
         createBooking({
           slotId: selectedSlotForBooking.id,
           additionalSlotIds,
           durationHours: currentOption.hours,
-          playerName: playerName.trim(),
-          playerPhone: playerPhone.trim(),
-          playerEmail: playerEmail.trim() || `${playerName.toLowerCase().replace(/\s+/g, '')}@gmail.com`,
+          playerName: trimmedName,
+          playerPhone: normalizedPhone,
+          playerEmail: playerEmail.trim(),
           teamSize,
           specialNotes: specialNotes.trim(),
           paymentMethod,
         });
+
+        // Clear customer inputs after successful booking
+        setPlayerName('');
+        setPlayerPhone('');
+        setPlayerEmail('');
+        setSpecialNotes('');
+        setTeamSize(10);
 
         // Fire celebratory confetti!
         confetti({
@@ -187,15 +253,20 @@ export const PreBookingModal: React.FC = () => {
         });
 
         setIsProcessing(false);
-      } catch (err: any) {
+      } catch (err: unknown) {
         setIsProcessing(false);
-        setErrorMsg(err.message || 'Booking failed. Please try another slot.');
+        setErrorMsg(err instanceof Error ? err.message : 'Booking failed. Please try another slot.');
       }
     }, 1400);
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-brunswick-950/85 backdrop-blur-md animate-fadeIn">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Instant Pre-Booking Drawer"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-brunswick-950/85 backdrop-blur-md animate-fadeIn"
+    >
       <div className="relative w-full max-w-lg rounded-[32px] bg-cream dark:bg-brunswick-950 border border-brunswick/15 dark:border-champagne/15 shadow-modal overflow-hidden max-h-[94vh] flex flex-col text-brunswick dark:text-champagne transition-colors">
         
         {/* Header */}
@@ -212,7 +283,7 @@ export const PreBookingModal: React.FC = () => {
             </h2>
           </div>
           <button
-            onClick={closeBookingModal}
+            onClick={handleClose}
             aria-label="Close booking modal"
             className="w-9 h-9 rounded-full bg-champagne/60 hover:bg-champagne dark:bg-brunswick-800 dark:hover:bg-brunswick-750 text-brunswick dark:text-champagne flex items-center justify-center transition"
           >
@@ -362,12 +433,17 @@ export const PreBookingModal: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] font-bold text-paynes dark:text-champagne/70 uppercase tracking-wider block mb-1">
+                <label
+                  htmlFor="booking-player-name"
+                  className="text-[11px] font-bold text-paynes dark:text-champagne/70 uppercase tracking-wider block mb-1"
+                >
                   Player Name *
                 </label>
                 <input
+                  id="booking-player-name"
                   type="text"
                   required
+                  maxLength={80}
                   placeholder="e.g. Rahul Verma"
                   value={playerName}
                   onChange={(e) => setPlayerName(e.target.value)}
@@ -376,12 +452,18 @@ export const PreBookingModal: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-paynes dark:text-champagne/70 uppercase tracking-wider block mb-1">
+                <label
+                  htmlFor="booking-player-phone"
+                  className="text-[11px] font-bold text-paynes dark:text-champagne/70 uppercase tracking-wider block mb-1"
+                >
                   Mobile Number (For Pass WhatsApp/SMS) *
                 </label>
                 <input
+                  id="booking-player-phone"
                   type="tel"
                   required
+                  maxLength={14}
+                  inputMode="tel"
                   placeholder="10-digit number"
                   value={playerPhone}
                   onChange={(e) => setPlayerPhone(e.target.value)}
@@ -392,11 +474,16 @@ export const PreBookingModal: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] font-bold text-paynes dark:text-champagne/70 uppercase tracking-wider block mb-1">
+                <label
+                  htmlFor="booking-player-email"
+                  className="text-[11px] font-bold text-paynes dark:text-champagne/70 uppercase tracking-wider block mb-1"
+                >
                   Email Address
                 </label>
                 <input
+                  id="booking-player-email"
                   type="email"
+                  maxLength={120}
                   placeholder="rahul@example.com"
                   value={playerEmail}
                   onChange={(e) => setPlayerEmail(e.target.value)}
@@ -405,10 +492,14 @@ export const PreBookingModal: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-paynes dark:text-champagne/70 uppercase tracking-wider block mb-1">
+                <label
+                  htmlFor="booking-team-size"
+                  className="text-[11px] font-bold text-paynes dark:text-champagne/70 uppercase tracking-wider block mb-1"
+                >
                   Approx. Player Count
                 </label>
                 <select
+                  id="booking-team-size"
                   value={teamSize}
                   onChange={(e) => setTeamSize(Number(e.target.value))}
                   className="w-full px-3.5 py-3 rounded-2xl bg-white dark:bg-brunswick-900/90 border border-brunswick/15 dark:border-champagne/20 text-sm font-semibold text-brunswick dark:text-champagne focus:outline-none focus:ring-2 focus:ring-moss/30 focus:border-moss"
@@ -423,11 +514,16 @@ export const PreBookingModal: React.FC = () => {
             </div>
 
             <div>
-              <label className="text-[11px] font-bold text-paynes dark:text-champagne/70 uppercase tracking-wider block mb-1">
+              <label
+                htmlFor="booking-special-notes"
+                className="text-[11px] font-bold text-paynes dark:text-champagne/70 uppercase tracking-wider block mb-1"
+              >
                 Equipment or Special Requests (Optional)
               </label>
               <input
+                id="booking-special-notes"
                 type="text"
+                maxLength={200}
                 placeholder="e.g. Need 2 sets of team bibs, 1 match ball, or wicket keeper gloves"
                 value={specialNotes}
                 onChange={(e) => setSpecialNotes(e.target.value)}
@@ -441,15 +537,17 @@ export const PreBookingModal: React.FC = () => {
                 Select Fast Checkout Mode:
               </label>
               <div className="grid grid-cols-3 gap-2">
-                {[
-                  { id: 'UPI', label: 'Instant UPI QR', badge: 'Fastest' },
-                  { id: 'GPay', label: 'Google Pay', badge: '1-Click' },
-                  { id: 'PhonePe', label: 'PhonePe', badge: 'Popular' },
-                ].map((pm) => (
+                {(
+                  [
+                    { id: 'UPI', label: 'Instant UPI QR', badge: 'Fastest' },
+                    { id: 'GPay', label: 'Google Pay', badge: '1-Click' },
+                    { id: 'PhonePe', label: 'PhonePe', badge: 'Popular' },
+                  ] as const
+                ).map((pm) => (
                   <button
                     type="button"
                     key={pm.id}
-                    onClick={() => setPaymentMethod(pm.id as any)}
+                    onClick={() => setPaymentMethod(pm.id)}
                     className={`p-2.5 rounded-2xl border text-center transition ${
                       paymentMethod === pm.id
                         ? 'border-2 border-moss bg-champagne/60 dark:bg-brunswick-800 text-brunswick dark:text-champagne font-black shadow-xs ring-1 ring-moss/30'

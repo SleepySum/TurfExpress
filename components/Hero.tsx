@@ -2,14 +2,14 @@
 
 import React from 'react';
 import { useTurf } from '@/context/TurfContext';
-import { ArrowUpRight, ArrowDownRight, Sparkles } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 
 interface HeroProps {
   onExploreClick?: () => void;
 }
 
 export const Hero: React.FC<HeroProps> = ({ onExploreClick }) => {
-  const { totalAvailableSlotsToday } = useTurf();
+  const { totalAvailableSlotsToday, isHydrated } = useTurf();
 
   return (
     <section className="pt-2 pb-8 sm:pb-14 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
@@ -66,7 +66,9 @@ export const Hero: React.FC<HeroProps> = ({ onExploreClick }) => {
                 className="flex items-center gap-2 px-4 py-2.5 rounded-full border border-brunswick/20 dark:border-champagne/20 bg-white/70 dark:bg-brunswick-800/80 text-brunswick dark:text-champagne text-xs font-bold transition hover:bg-white dark:hover:bg-brunswick-700 shadow-xs"
               >
                 <span className="w-2 h-2 rounded-full bg-moss animate-pulse shrink-0" />
-                <span>{totalAvailableSlotsToday} Open Slots Tonight</span>
+                <span>
+                  {isHydrated ? `${totalAvailableSlotsToday} Open Slots Tonight` : 'Loading Live Slots...'}
+                </span>
               </button>
 
             </div>
@@ -190,17 +192,6 @@ export const Hero: React.FC<HeroProps> = ({ onExploreClick }) => {
               <span className="w-2 h-2 rounded-full bg-moss" />
               <span>Nashik Premier Arenas</span>
             </span>
-          </div>
-
-          {/* Bottom Right Floating Rounded Pill Button (Exact match to the ↘ pill in reference) */}
-          <div className="relative z-10 self-end">
-            <button
-              onClick={onExploreClick}
-              title="Jump to live turf slots"
-              className="w-16 h-16 sm:w-20 sm:h-20 rounded-[28px] sm:rounded-[32px] bg-champagne/85 hover:bg-champagne dark:bg-brunswick-950/90 dark:hover:bg-brunswick-900 backdrop-blur-md border border-brunswick/20 dark:border-champagne/20 text-brunswick dark:text-champagne shadow-float flex items-center justify-center transition-all duration-300 hover:scale-105 active:scale-95 group"
-            >
-              <ArrowDownRight className="w-7 h-7 sm:w-9 sm:h-9 stroke-[2.2] group-hover:translate-x-1 group-hover:translate-y-1 transition-transform" />
-            </button>
           </div>
 
         </div>

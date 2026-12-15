@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useTurf } from '@/context/TurfContext';
-import { ShieldCheck, LogOut, Moon, Sun, ExternalLink, RefreshCw, Building2 } from 'lucide-react';
+import { LogOut, Moon, Sun, ExternalLink, RefreshCw, Building2 } from 'lucide-react';
 
 export const OwnerPortalNav: React.FC = () => {
   const {

@@ -4,10 +4,10 @@ import React from 'react';
 import { useTurf } from '@/context/TurfContext';
 import { QuickFilterBar } from '@/components/QuickFilterBar';
 import { TurfCard } from '@/components/TurfCard';
-import { Sparkles, MapPin, Zap, Flame, RefreshCw } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 
 export const PlayerView: React.FC = () => {
-  const { turfs, slots, filterState, setFilterState } = useTurf();
+  const { turfs, slots, filterState, setFilterState, isHydrated } = useTurf();
 
   // Filter turfs based on filterState
   const filteredTurfs = turfs.filter((turf) => {
@@ -57,8 +57,10 @@ export const PlayerView: React.FC = () => {
     return (a.distanceKm || 0) - (b.distanceKm || 0); // Recommended: nearest first
   });
 
-  // Total available slots matching active filters
+  // Total available slots matching active filters (including locality & searchQuery)
+  const filteredTurfIds = new Set(sortedTurfs.map((t) => t.id));
   const totalSlotsMatching = slots.filter((s) => {
+    if (!filteredTurfIds.has(s.turfId)) return false;
     if (s.date !== filterState.date) return false;
     if (s.status !== 'available') return false;
     if (filterState.sport !== 'all' && s.sport !== filterState.sport) return false;
@@ -82,7 +84,8 @@ export const PlayerView: React.FC = () => {
             </h2>
           </div>
           <p className="text-xs sm:text-sm text-paynes dark:text-champagne/70 mt-0.5">
-            Showing {sortedTurfs.length} verified arenas • {totalSlotsMatching} remaining slots available for booking
+            Showing {sortedTurfs.length} verified arenas •{' '}
+            {isHydrated ? `${totalSlotsMatching} remaining slots available for booking` : 'Syncing live slots...'}
           </p>
         </div>
 
@@ -101,15 +104,15 @@ export const PlayerView: React.FC = () => {
 
       {/* Turf Grid */}
       {sortedTurfs.length === 0 ? (
-        <div className="py-20 text-center rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-          <div className="w-14 h-14 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto text-slate-400">
-            <MapPin className="w-6 h-6" />
+        <div className="py-20 text-center rounded-[32px] bg-champagne/25 dark:bg-brunswick-900/50 border border-brunswick/15 dark:border-champagne/15 space-y-4">
+          <div className="w-14 h-14 rounded-full bg-champagne dark:bg-brunswick-800 flex items-center justify-center mx-auto text-brunswick dark:text-champagne">
+            <MapPin className="w-6 h-6 text-moss" />
           </div>
-          <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+          <h3 className="text-lg font-black text-brunswick dark:text-champagne">
             No City Turfs Found Matching Your Filters
           </h3>
-          <p className="text-xs text-slate-400 max-w-sm mx-auto">
-            Try switching to &ldquo;All Sports&rdquo; or &ldquo;All Areas&rdquo; to explore other city turfs.
+          <p className="text-xs text-paynes dark:text-champagne/70 max-w-sm mx-auto">
+            Try switching to &ldquo;All Sports&rdquo; or &ldquo;All Areas&rdquo; to explore other Nashik turfs.
           </p>
           <button
             onClick={() =>
@@ -122,13 +125,13 @@ export const PlayerView: React.FC = () => {
                 sortBy: 'recommended',
               })
             }
-            className="px-5 py-2 rounded-full bg-charcoal text-white dark:bg-white dark:text-slate-900 text-xs font-bold transition hover:bg-slate-800"
+            className="px-6 py-2.5 rounded-full bg-brunswick text-champagne dark:bg-champagne dark:text-brunswick text-xs font-bold transition hover:bg-brunswick-800 dark:hover:bg-white shadow-sm"
           >
             Reset All Filters
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-6 sm:gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
           {sortedTurfs.map((turf) => (
             <TurfCard key={turf.id} turf={turf} slots={slots} />
           ))}

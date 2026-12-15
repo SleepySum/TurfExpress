@@ -3,20 +3,121 @@
 import React, { useState } from 'react';
 import { Turf, TimeSlot, SportType } from '@/types/turf';
 import { useTurf } from '@/context/TurfContext';
-import { Star, MapPin, Zap, Shield, ArrowUpRight, Clock, Info, CheckCircle2, Lock } from 'lucide-react';
+import { Star, MapPin, ArrowUpRight, Clock, Lock } from 'lucide-react';
 
 interface TurfCardProps {
   turf: Turf;
   slots: TimeSlot[];
 }
 
-export const TurfCard: React.FC<TurfCardProps> = ({ turf, slots }) => {
-  const { openBookingModal, filterState } = useTurf();
-  const [selectedSport, setSelectedSport] = useState<SportType>(
-    filterState.sport !== 'all' && turf.sports.includes(filterState.sport)
-      ? filterState.sport
-      : turf.sports[0]
+const BURST_VECTORS = [
+  { dx: '-26px', dy: '-22px' },
+  { dx: '0px', dy: '-30px' },
+  { dx: '26px', dy: '-22px' },
+  { dx: '-30px', dy: '0px' },
+  { dx: '30px', dy: '0px' },
+  { dx: '-22px', dy: '22px' },
+  { dx: '0px', dy: '26px' },
+  { dx: '22px', dy: '22px' },
+];
+
+function triggerEightBitBall(button: HTMLButtonElement, sport: SportType) {
+  if (typeof document === 'undefined') return;
+
+  const ballType = sport === 'box_cricket' ? 'cricket' : 'football';
+  const rect = button.getBoundingClientRect();
+
+  const fxContainer = document.createElement('div');
+  fxContainer.className = 'pixel-fx-layer';
+  fxContainer.style.left = `${rect.left + rect.width / 2}px`;
+  fxContainer.style.top = `${rect.top + 6}px`;
+
+  const ball = document.createElement('div');
+  ball.className = `pixel-ball ${ballType}`;
+  fxContainer.appendChild(ball);
+
+  const sparkColors =
+    ballType === 'football'
+      ? ['#ffffff', '#8ce032', '#f5ebd6', '#111111']
+      : ['#ff5959', '#f5ebd6', '#ffd166', '#d92b2b'];
+
+  BURST_VECTORS.forEach((vec, idx) => {
+    const spark = document.createElement('div');
+    spark.className = 'pixel-spark';
+    spark.style.setProperty('--dx', vec.dx);
+    spark.style.setProperty('--dy', vec.dy);
+    spark.style.backgroundColor = sparkColors[idx % sparkColors.length];
+    fxContainer.appendChild(spark);
+  });
+
+  document.body.appendChild(fxContainer);
+
+  window.setTimeout(() => {
+    fxContainer.remove();
+  }, 900);
+}
+
+const AmenityIcon: React.FC<{ label: string }> = ({ label }) => {
+  const lower = label.toLowerCase();
+
+  if (lower.includes('floodlight') || lower.includes('light')) {
+    return (
+      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 stroke-current fill-none" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z" />
+      </svg>
+    );
+  }
+  if (lower.includes('turf') || lower.includes('pitch')) {
+    return (
+      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 stroke-current fill-none" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+        <rect x="2" y="5" width="20" height="14" rx="2" />
+        <line x1="12" y1="5" x2="12" y2="19" />
+        <circle cx="12" cy="12" r="2.5" />
+      </svg>
+    );
+  }
+  if (lower.includes('parking')) {
+    return (
+      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 stroke-current fill-none" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5 17h14v-5l-2-5H7l-2 5v5z" />
+        <circle cx="7.5" cy="17" r="1.5" />
+        <circle cx="16.5" cy="17" r="1.5" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 stroke-current fill-none" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 3a14.5 14.5 0 0 0 0 18M3 12h18" />
+    </svg>
   );
+};
+
+export const TurfCard: React.FC<TurfCardProps> = ({ turf, slots }) => {
+  const { openBookingModal, filterState, isHydrated } = useTurf();
+  const [customSport, setCustomSport] = useState<{
+    forFilter: string;
+    sport: SportType;
+  } | null>(null);
+  const [showAllSlots, setShowAllSlots] = useState(false);
+
+  const selectedSport: SportType =
+    customSport &&
+    customSport.forFilter === filterState.sport &&
+    turf.sports.includes(customSport.sport)
+      ? customSport.sport
+      : filterState.sport !== 'all' && turf.sports.includes(filterState.sport)
+      ? filterState.sport
+      : turf.sports[0];
+
+  const handleSelectSport = (sport: SportType, buttonEl: HTMLButtonElement) => {
+    setCustomSport({ forFilter: filterState.sport, sport });
+    triggerEightBitBall(buttonEl, sport);
+  };
+
+  const operatingHoursDisplay = turf.operatingHours.toLowerCase().includes('24')
+    ? 'Open 24 Hours'
+    : `Open until ${turf.operatingHours.split(/[-–]/)[1]?.trim() || '11:30 PM'}`;
 
   // Filter slots for this turf, active date, active sport, and active time bucket
   const filteredSlots = slots.filter((s) => {
@@ -30,12 +131,13 @@ export const TurfCard: React.FC<TurfCardProps> = ({ turf, slots }) => {
   const availableCount = filteredSlots.filter((s) => s.status === 'available').length;
 
   return (
-    <div className="rounded-[32px] bg-white dark:bg-brunswick-950/90 border border-brunswick/15 dark:border-champagne/15 overflow-hidden shadow-subtle hover:shadow-float transition-all duration-300 flex flex-col justify-between group">
+    <div className="rounded-[20px] sm:rounded-[24px] bg-white dark:bg-[#132119] border border-brunswick/15 dark:border-[#22352a] overflow-hidden shadow-subtle hover:shadow-float transition-all duration-300 flex flex-col justify-between group">
       
-      {/* Top Media & Information Container */}
+      {/* Top Media & Tile Content */}
       <div>
         {/* Turf Photo & Floating Badges */}
-        <div className="relative h-56 sm:h-64 w-full overflow-hidden bg-slate-950">
+        <div className="relative h-52 sm:h-60 w-full overflow-hidden bg-brunswick-950">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={turf.heroImage}
             alt={turf.name}
@@ -45,7 +147,7 @@ export const TurfCard: React.FC<TurfCardProps> = ({ turf, slots }) => {
             }}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 opacity-90"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
 
           {/* Top Left Locality & Distance Pill */}
           <div className="absolute top-4 left-4 flex items-center gap-2">
@@ -61,7 +163,7 @@ export const TurfCard: React.FC<TurfCardProps> = ({ turf, slots }) => {
             </span>
           </div>
 
-          {/* Top Right Rating Pill (Champagne & Brunswick Accent) */}
+          {/* Top Right Rating Pill */}
           <div className="absolute top-4 right-4">
             <span className="px-3 py-1 rounded-full bg-champagne text-brunswick font-black text-xs flex items-center gap-1 shadow-sm border border-brunswick/10">
               <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
@@ -70,15 +172,13 @@ export const TurfCard: React.FC<TurfCardProps> = ({ turf, slots }) => {
             </span>
           </div>
 
-          {/* Bottom Photo Overlay: Turf Name & Surface specs */}
+          {/* Bottom Photo Overlay */}
           <div className="absolute bottom-4 left-4 right-4 text-white">
             <div className="flex items-center gap-2 mb-1">
               <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-moss text-white shadow-xs">
                 {turf.surfaceType.includes('FIFA') ? 'FIFA Certified' : 'Pro Synthetic Grass'}
               </span>
-              <span className="text-xs text-slate-200">
-                Open until {turf.operatingHours.split('-')[1]?.trim() || '02:00 AM'}
-              </span>
+              <span className="text-xs text-slate-200">{operatingHoursDisplay}</span>
             </div>
             <h3 className="text-xl font-bold tracking-tight text-white leading-snug">
               {turf.name}
@@ -89,180 +189,222 @@ export const TurfCard: React.FC<TurfCardProps> = ({ turf, slots }) => {
           </div>
         </div>
 
-        {/* Details & Transparent Deposit Price Callout */}
-        <div className="p-5 sm:p-6 space-y-5">
+        {/* Card Body: Two-Column Top Grid + Slots & Amenities */}
+        <div className="p-6 sm:p-7 space-y-5">
           
-          {/* Price Breakdown Banner (Golf Club Aesthetic: Warm Champagne & Brunswick) */}
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-champagne/50 dark:bg-brunswick-900/60 border border-brunswick/15 dark:border-champagne/20 flex items-center justify-between shadow-xs">
+          {/* Top Two-Column Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-[1.05fr_0.95fr] gap-6 sm:gap-7 pb-6 border-b border-brunswick/10 dark:border-white/[0.06]">
+            
+            {/* Left Column: Total Court Fee & Token Box */}
             <div>
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-paynes dark:text-champagne/70 block mb-0.5">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-paynes dark:text-[#8c9e92] mb-2">
                 Total Court Fee
-              </span>
-              <div className="flex items-baseline gap-1">
-                <span className="text-xl font-black text-brunswick dark:text-champagne">
+              </div>
+              <div className="flex items-baseline gap-1.5 mb-4">
+                <span className="text-3xl sm:text-4xl font-bold tracking-tight text-brunswick dark:text-white">
                   ₹{turf.baseHourlyPrice}
                 </span>
-                <span className="text-xs font-normal text-paynes dark:text-champagne/60">/ hr</span>
+                <span className="text-sm sm:text-base text-paynes dark:text-[#8c9e92] font-normal">
+                  / hr
+                </span>
               </div>
-            </div>
 
-            <div className="text-right">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-moss dark:text-moss-400 block mb-0.5">
-                Pay Online to Lock
-              </span>
-              <span className="text-base sm:text-lg font-black text-brunswick dark:text-champagne block">
-                ₹{turf.tokenDepositPrice} Token
-              </span>
-              <span className="text-[10px] text-paynes dark:text-champagne/60 block">
-                Pay ₹{turf.baseHourlyPrice - turf.tokenDepositPrice} balance at venue
-              </span>
-            </div>
-          </div>
-
-          {/* Sport Selector Pills if Multi-Sport Turf */}
-          {turf.sports.length > 1 && (
-            <div className="space-y-1.5">
-              <span className="text-[11px] font-semibold text-paynes dark:text-champagne/60 uppercase tracking-wider">
-                Select Sport:
-              </span>
-              <div className="flex items-center gap-2">
-                {turf.sports.map((sp) => (
-                  <button
-                    key={sp}
-                    onClick={() => setSelectedSport(sp)}
-                    className={`px-3 py-1 rounded-xl text-xs font-semibold transition ${
-                      selectedSport === sp
-                        ? 'bg-brunswick text-champagne dark:bg-champagne dark:text-brunswick shadow-xs'
-                        : 'border border-brunswick/15 dark:border-champagne/15 bg-white/70 dark:bg-brunswick-800/60 text-brunswick dark:text-champagne hover:bg-white dark:hover:bg-brunswick-800'
-                    }`}
-                  >
-                    {sp === 'football' && 'Football'}
-                    {sp === 'box_cricket' && 'Box Cricket'}
-                    {sp === 'padel_tennis' && 'Padel / Tennis'}
-                    {sp === 'pickleball' && 'Pickleball'}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Live Remaining Slots Grid */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-brunswick dark:text-champagne flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-moss" />
-                <span>Live Remaining Slots</span>
-              </span>
-              <span className="text-xs">
-                {availableCount > 0 ? (
-                  <span className="text-moss-700 dark:text-moss-300 font-bold">
-                    {availableCount} available
-                  </span>
-                ) : (
-                  <span className="text-rose-500 font-medium">Sold out in window</span>
-                )}
-              </span>
-            </div>
-
-            {/* Time Slot Pills */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {filteredSlots.length === 0 ? (
-                <div className="col-span-3 py-4 text-center text-xs text-paynes dark:text-champagne/60">
-                  No slots match your selected time window.
+              <div className="rounded-xl bg-champagne/45 dark:bg-[#293e1e] border border-brunswick/10 dark:border-transparent px-4 py-3.5">
+                <div className="text-[11px] font-bold uppercase tracking-[0.05em] text-moss-700 dark:text-[#8ce032] mb-1">
+                  Pay Online to Lock
                 </div>
-              ) : (
-                filteredSlots.slice(0, 6).map((slot) => {
-                  const isAvailable = slot.status === 'available';
-                  const isBookedToken = slot.status === 'booked_token';
-                  const isBlockedOffline = slot.status === 'booked_offline';
+                <div className="text-xl font-bold text-brunswick dark:text-white leading-tight mb-0.5">
+                  ₹{turf.tokenDepositPrice} Token
+                </div>
+                <div className="text-xs sm:text-[13px] text-paynes dark:text-[#9eb09a]">
+                  Pay ₹{turf.baseHourlyPrice - turf.tokenDepositPrice} balance at venue
+                </div>
+              </div>
+            </div>
 
+            {/* Right Column: Sport Selector & Availability Status Badge */}
+            <div className="sm:border-l sm:border-brunswick/10 dark:sm:border-white/[0.08] sm:pl-7 border-t sm:border-t-0 border-brunswick/10 dark:border-white/[0.08] pt-5 sm:pt-0 flex flex-col items-start">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-paynes dark:text-[#8c9e92] mb-2.5">
+                Select Sport
+              </div>
+
+              <div className="flex flex-wrap gap-2.5 mb-4">
+                {turf.sports.map((sp) => {
+                  const isActive = selectedSport === sp;
                   return (
                     <button
-                      key={slot.id}
-                      disabled={!isAvailable}
-                      onClick={() => isAvailable && openBookingModal(slot)}
-                      className={`relative p-2.5 rounded-xl border text-left transition-all duration-200 flex flex-col justify-between ${
-                        isAvailable
-                          ? 'border-brunswick/15 dark:border-champagne/15 bg-champagne/15 dark:bg-brunswick-900/50 hover:border-moss hover:bg-champagne/35 dark:hover:bg-brunswick-800/80 text-brunswick dark:text-champagne cursor-pointer hover:shadow-xs active:scale-95'
-                          : isBlockedOffline
-                          ? 'border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-800/40 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-75'
-                          : 'border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-800/40 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-60'
+                      type="button"
+                      key={sp}
+                      onClick={(e) => handleSelectSport(sp, e.currentTarget)}
+                      className={`relative inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-[13.5px] font-semibold transition-all duration-150 active:scale-95 select-none ${
+                        isActive
+                          ? 'bg-brunswick text-champagne border border-brunswick dark:bg-[#f5ebd6] dark:text-[#142119] dark:border-[#f5ebd6] shadow-xs'
+                          : 'border border-brunswick/20 bg-white text-brunswick hover:bg-champagne/25 dark:border-[#2e4236] dark:bg-[#16261d] dark:text-[#e6ede8] dark:hover:bg-[#1d3126]'
                       }`}
                     >
-                      <div className="flex items-center justify-between w-full">
-                        <span className="text-[11px] font-bold tracking-tight text-brunswick dark:text-champagne">
-                          {slot.startTime} - {slot.endTime}
+                      {isActive && (
+                        <span className="inline-flex w-4 h-4 rounded-full bg-champagne text-brunswick dark:bg-[#142119] dark:text-[#f5ebd6] items-center justify-center text-[10px] font-extrabold shrink-0">
+                          ✓
                         </span>
-                        {isAvailable ? (
-                          <span className="w-2 h-2 rounded-full bg-moss animate-pulse" />
-                        ) : (
-                          <Lock className="w-3 h-3 text-slate-400 shrink-0" />
-                        )}
-                      </div>
-
-                      <div className="mt-1.5 pt-1.5 border-t border-brunswick/10 dark:border-champagne/15 flex items-center justify-between text-[10px]">
-                        {isAvailable ? (
-                          <>
-                            <span className="text-moss-700 dark:text-moss-400 font-bold">
-                              ₹{slot.tokenDeposit} Lock
-                            </span>
-                            <span className="text-paynes dark:text-champagne/60">
-                              ₹{slot.balanceDue} due
-                            </span>
-                          </>
-                        ) : isBlockedOffline ? (
-                          <span className="text-slate-400 italic">Offline Booked</span>
-                        ) : (
-                          <span className="text-slate-400 line-through">Booked</span>
-                        )}
-                      </div>
+                      )}
+                      <span>
+                        {sp === 'football' && 'Football'}
+                        {sp === 'box_cricket' && 'Box Cricket'}
+                        {sp === 'padel_tennis' && 'Padel / Tennis'}
+                        {sp === 'pickleball' && 'Pickleball'}
+                      </span>
                     </button>
                   );
-                })
+                })}
+              </div>
+
+              {!isHydrated || slots.length === 0 ? (
+                <div className="inline-flex items-center gap-1.5 bg-champagne/40 text-paynes dark:bg-[#1a2c22] dark:text-[#8c9e92] text-xs font-medium px-3.5 py-1.5 rounded-lg">
+                  <span>Syncing slots...</span>
+                </div>
+              ) : availableCount > 0 ? (
+                <div className="inline-flex items-center gap-1.5 bg-moss/15 text-moss-800 dark:bg-[#23381c] dark:text-[#8ce032] text-xs font-semibold px-3.5 py-1.5 rounded-lg">
+                  <span className="w-1.5 h-1.5 rounded-full bg-moss dark:bg-[#8ce032] animate-pulse" />
+                  <span>{availableCount} available</span>
+                </div>
+              ) : filteredSlots.length === 0 ? (
+                <div className="inline-block bg-champagne/40 text-paynes dark:bg-[#1a2c22] dark:text-[#8c9e92] text-xs font-medium px-3.5 py-1.5 rounded-lg">
+                  No slots in window
+                </div>
+              ) : (
+                <div className="inline-block bg-rose-100 text-rose-700 dark:bg-[#3b2321] dark:text-[#e06c65] text-xs font-medium px-3.5 py-1.5 rounded-lg">
+                  Sold out in window
+                </div>
               )}
             </div>
-            
-            {filteredSlots.length > 6 && (
-              <p className="text-[11px] text-paynes dark:text-champagne/60 text-center pt-1">
-                + {filteredSlots.length - 6} more slots available for this turf
-              </p>
-            )}
           </div>
 
-          {/* Turf Key Amenities Badges */}
-          <div className="pt-2 flex flex-wrap gap-1.5">
-            {turf.amenities.slice(0, 4).map((amenity, i) => (
-              <span
-                key={i}
-                className="px-2.5 py-1 rounded-full text-[11px] font-medium border border-brunswick/15 dark:border-champagne/15 bg-champagne/30 dark:bg-brunswick-900/60 text-brunswick dark:text-champagne"
-              >
-                {amenity.label}
-              </span>
-            ))}
+          {/* Middle Section: Live Remaining Slots & Amenities */}
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 text-sm font-semibold text-brunswick dark:text-white">
+              <Clock className="w-4 h-4 text-paynes dark:text-[#8c9e92]" />
+              <span>Live Remaining Slots</span>
+            </div>
+
+            {filteredSlots.length === 0 ? (
+              <div className="text-xs sm:text-[13.5px] text-paynes dark:text-[#8c9e92] pb-1">
+                No slots match your selected time window.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {(showAllSlots ? filteredSlots : filteredSlots.slice(0, 6)).map((slot) => {
+                    const isAvailable = slot.status === 'available';
+                    const isBlockedOffline = slot.status === 'booked_offline';
+
+                    return (
+                      <button
+                        type="button"
+                        key={slot.id}
+                        disabled={!isAvailable}
+                        onClick={() => isAvailable && openBookingModal(slot)}
+                        className={`relative p-2.5 rounded-xl border text-left transition-all duration-200 flex flex-col justify-between ${
+                          isAvailable
+                            ? 'border-brunswick/15 dark:border-[#2e4236] bg-champagne/15 dark:bg-[#16261d] hover:border-moss dark:hover:border-[#8ce032]/60 hover:bg-champagne/35 dark:hover:bg-[#1d3126] text-brunswick dark:text-white cursor-pointer hover:shadow-xs active:scale-95'
+                            : isBlockedOffline
+                            ? 'border-buff/30 dark:border-[#3b2e26] bg-buff/10 dark:bg-[#18211c] text-paynes dark:text-[#6f8277] cursor-not-allowed opacity-75'
+                            : 'border-brunswick/10 dark:border-[#22352a] bg-champagne/10 dark:bg-[#111c16] text-paynes dark:text-[#6f8277] cursor-not-allowed opacity-60'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between w-full">
+                          <span className="text-[11px] font-bold tracking-tight text-brunswick dark:text-white">
+                            {slot.startTime} - {slot.endTime}
+                          </span>
+                          {isAvailable ? (
+                            <span className="w-2 h-2 rounded-full bg-moss dark:bg-[#8ce032] animate-pulse" />
+                          ) : (
+                            <Lock className="w-3 h-3 text-paynes dark:text-[#6f8277] shrink-0" />
+                          )}
+                        </div>
+
+                        <div className="mt-1.5 pt-1.5 border-t border-brunswick/10 dark:border-white/[0.07] flex items-center justify-between text-[10px]">
+                          {isAvailable ? (
+                            <>
+                              <span className="text-moss-700 dark:text-[#8ce032] font-bold">
+                                ₹{slot.tokenDeposit} Lock
+                              </span>
+                              <span className="text-paynes dark:text-[#9eb09a]">
+                                ₹{slot.balanceDue} due
+                              </span>
+                            </>
+                          ) : isBlockedOffline ? (
+                            <span className="italic opacity-80">Offline Booked</span>
+                          ) : (
+                            <span className="line-through opacity-80">Booked</span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {filteredSlots.length > 6 && (
+                  <div className="text-center pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllSlots((prev) => !prev)}
+                      className="text-[11px] font-bold text-moss dark:text-[#8ce032] hover:text-brunswick dark:hover:text-[#f5ebd6] transition underline underline-offset-4"
+                    >
+                      {showAllSlots
+                        ? 'Show fewer slots'
+                        : `+ ${filteredSlots.length - 6} more slots available for this turf`}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Amenities Row */}
+            <div className="pt-1 flex flex-wrap gap-2">
+              {turf.amenities.slice(0, 4).map((amenity, i) => (
+                <span
+                  key={i}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-brunswick/15 dark:border-[#283b30] bg-champagne/25 dark:bg-white/[0.02] text-xs text-brunswick dark:text-[#d6e0d9]"
+                >
+                  <span className="text-paynes dark:text-[#8c9e92]">
+                    <AmenityIcon label={amenity.label} />
+                  </span>
+                  <span>{amenity.label}</span>
+                </span>
+              ))}
+            </div>
           </div>
 
         </div>
       </div>
 
-      {/* Card Footer: Address & Quick Action */}
-      <div className="p-4 sm:p-5 bg-slate-50/70 dark:bg-slate-800/40 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-xs">
-        <span className="text-slate-500 dark:text-slate-400 line-clamp-1 pr-2">
-          {turf.address}
-        </span>
+      {/* Card Footer */}
+      <div className="px-6 sm:px-7 py-3.5 bg-champagne/25 dark:bg-[#172721] border-t border-brunswick/10 dark:border-white/[0.06] flex items-center justify-between gap-4 text-xs sm:text-[13px] text-paynes dark:text-[#96a89e]">
+        <div className="flex items-center gap-2 min-w-0">
+          <MapPin className="w-3.5 h-3.5 text-paynes dark:text-[#8c9e92] shrink-0" />
+          <span className="truncate">{turf.address}</span>
+        </div>
 
-        {availableCount > 0 ? (
+        {!isHydrated || slots.length === 0 ? (
+          <span className="italic text-paynes/80 dark:text-[#889b91] whitespace-nowrap shrink-0">
+            Syncing...
+          </span>
+        ) : availableCount > 0 ? (
           <button
+            type="button"
             onClick={() => {
               const firstAvailable = filteredSlots.find((s) => s.status === 'available');
               if (firstAvailable) openBookingModal(firstAvailable);
             }}
-            className="inline-flex items-center gap-1 font-semibold text-turf dark:text-emerald-400 hover:text-turf-700 dark:hover:text-emerald-300 whitespace-nowrap shrink-0 group"
+            className="inline-flex items-center gap-1 font-bold text-brunswick dark:text-[#8ce032] hover:text-moss dark:hover:text-[#f5ebd6] whitespace-nowrap shrink-0 group transition-colors"
           >
             <span>Lock Slot</span>
             <ArrowUpRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
           </button>
         ) : (
-          <span className="text-slate-400 italic shrink-0">Sold Out</span>
+          <span className="italic text-paynes/80 dark:text-[#889b91] whitespace-nowrap shrink-0">
+            {filteredSlots.length === 0 ? 'No Slots' : 'Sold Out'}
+          </span>
         )}
       </div>
 

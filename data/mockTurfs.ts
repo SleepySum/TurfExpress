@@ -1,15 +1,21 @@
 import { Turf, TimeSlot, Booking, SportType } from '@/types/turf';
 
-// Format date helper: returns "YYYY-MM-DD"
+// Format date helper in local time: returns "YYYY-MM-DD"
+const formatLocalDate = (date: Date): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
 export const getTodayDateString = (): string => {
-  const now = new Date();
-  return now.toISOString().split('T')[0];
+  return formatLocalDate(new Date());
 };
 
 export const getTomorrowDateString = (): string => {
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
-  return tomorrow.toISOString().split('T')[0];
+  return formatLocalDate(tomorrow);
 };
 
 // Exact Raw Data provided by User
@@ -169,6 +175,17 @@ const mapSportToType = (sportStr: string): SportType => {
   return 'football';
 };
 
+const DETERMINISTIC_DISTANCES: Record<string, number> = {
+  'big-bounce-govind-nagar': 2.1,
+  'greenfield-panchavati': 3.4,
+  'maidaan-konark-nagar': 3.9,
+  'kridabhumi-dwarka': 1.8,
+  'green-square-mahiravni': 5.2,
+  'cricket-crest-nashik-road': 4.6,
+  'turf-rush-pathardi': 2.9,
+  'chak-de-pakhal-road': 1.5,
+};
+
 // Map into the full Turf model
 export const INITIAL_TURFS: Turf[] = NASHIK_TURFS.map((raw) => {
   const mappedSports = raw.sports.map(mapSportToType);
@@ -183,7 +200,7 @@ export const INITIAL_TURFS: Turf[] = NASHIK_TURFS.map((raw) => {
     locality: localityName,
     address: raw.address,
     zone: raw.zone,
-    distanceKm: Number((1.2 + Math.random() * 4.5).toFixed(1)),
+    distanceKm: DETERMINISTIC_DISTANCES[raw.id] ?? 2.5,
     rating: raw.rating,
     reviewsCount: raw.reviews,
     heroImage: raw.thumbnail,
@@ -209,13 +226,26 @@ export const INITIAL_TURFS: Turf[] = NASHIK_TURFS.map((raw) => {
   };
 });
 
+const getCourtNameForSport = (pitchTypes: string[], sport: SportType): string => {
+  if (sport === 'football') {
+    return pitchTypes[1] || 'Pitch B (Football 5v5/6v6)';
+  }
+  if (sport === 'padel_tennis') {
+    return 'Glass Padel Court';
+  }
+  if (sport === 'pickleball') {
+    return 'Pickleball Championship Court';
+  }
+  return pitchTypes[0] || 'Main Pitch (Box Cricket)';
+};
+
 // Generate initial slots for today and tomorrow for all 8 Nashik Turfs
 export const generateInitialSlots = (): TimeSlot[] => {
   const today = getTodayDateString();
   const tomorrow = getTomorrowDateString();
   const dates = [today, tomorrow];
 
-  const timeConfigs: Array<{
+  const baseTimeConfigs: Array<{
     startTime: string;
     endTime: string;
     displayTime: string;
@@ -234,40 +264,34 @@ export const generateInitialSlots = (): TimeSlot[] => {
     { startTime: '23:00', endTime: '00:00', displayTime: '11:00 PM - 12:00 AM', category: 'latenight' },
   ];
 
+  const extra24HrEarlySlots: typeof baseTimeConfigs = [
+    { startTime: '00:00', endTime: '01:00', displayTime: '12:00 AM - 1:00 AM', category: 'latenight' },
+    { startTime: '01:00', endTime: '02:00', displayTime: '1:00 AM - 2:00 AM', category: 'latenight' },
+    { startTime: '12:00', endTime: '13:00', displayTime: '12:00 PM - 1:00 PM', category: 'afternoon' },
+    { startTime: '13:00', endTime: '14:00', displayTime: '1:00 PM - 2:00 PM', category: 'afternoon' },
+  ];
+
   const slots: TimeSlot[] = [];
 
   dates.forEach((dateStr) => {
     INITIAL_TURFS.forEach((turf) => {
+      const is24Hours = turf.operatingHours.toLowerCase().includes('24');
+      const closesAt11Pm = turf.operatingHours.includes('11:00 PM');
+      const closesAt1130Pm = turf.operatingHours.includes('11:30 PM');
+
+      const venueTimeConfigs = is24Hours
+        ? [...extra24HrEarlySlots.slice(0, 2), ...baseTimeConfigs.slice(0, 3), ...extra24HrEarlySlots.slice(2), ...baseTimeConfigs.slice(3)]
+        : closesAt11Pm || closesAt1130Pm
+        ? baseTimeConfigs.filter((c) => c.startTime !== '23:00')
+        : baseTimeConfigs;
+
       turf.sports.forEach((sport) => {
-        timeConfigs.forEach((cfg) => {
+        venueTimeConfigs.forEach((cfg) => {
           const slotId = `${turf.id}-${sport}-${dateStr}-${cfg.startTime.replace(':', '')}`;
           const isPeak = cfg.category === 'evening' || cfg.category === 'latenight';
           const price = isPeak ? turf.baseHourlyPrice + 100 : turf.baseHourlyPrice;
           const tokenDeposit = turf.tokenDepositPrice;
           const balanceDue = price - tokenDeposit;
-
-          let status: TimeSlot['status'] = 'available';
-          let bookingId: string | undefined = undefined;
-
-          // Pre-populate 3 slots matching our mock bookings in Nashik
-          if (dateStr === today && turf.id === 'big-bounce-govind-nagar' && cfg.startTime === '19:00' && sport === 'football') {
-            status = 'booked_token';
-            bookingId = 'book-1';
-          } else if (dateStr === today && turf.id === 'big-bounce-govind-nagar' && cfg.startTime === '20:00' && sport === 'box_cricket') {
-            status = 'booked_token';
-            bookingId = 'book-2';
-          } else if (dateStr === today && turf.id === 'kridabhumi-dwarka' && cfg.startTime === '18:00' && sport === 'box_cricket') {
-            status = 'booked_token';
-            bookingId = 'book-3';
-          } else if (dateStr === today && turf.id === 'greenfield-panchavati' && cfg.startTime === '18:00') {
-            status = 'booked_offline'; // Walk-in offline booking from college team
-          } else if (dateStr === today && turf.id === 'turf-rush-pathardi' && cfg.startTime === '20:00') {
-            status = 'booked_offline';
-          } else if (dateStr === today && turf.id === 'maidaan-konark-nagar' && cfg.startTime === '19:00') {
-            status = 'booked_offline';
-          } else if (dateStr === today && turf.id === 'cricket-crest-nashik-road' && cfg.startTime === '19:00') {
-            status = 'booked_offline';
-          }
 
           slots.push({
             id: slotId,
@@ -278,12 +302,11 @@ export const generateInitialSlots = (): TimeSlot[] => {
             endTime: cfg.endTime,
             displayTime: cfg.displayTime,
             timeCategory: cfg.category,
-            courtName: turf.pitchTypes[0] || 'Main Turf',
+            courtName: getCourtNameForSport(turf.pitchTypes, sport),
             price,
             tokenDeposit,
             balanceDue,
-            status,
-            bookingId,
+            status: 'available',
           });
         });
       });
@@ -293,81 +316,5 @@ export const generateInitialSlots = (): TimeSlot[] => {
   return slots;
 };
 
-// 3 Pre-populated verified mock bookings with active tokens in Nashik
-export const INITIAL_BOOKINGS: Booking[] = [
-  {
-    id: 'book-1',
-    tokenId: '#TR-8492K',
-    turfId: 'big-bounce-govind-nagar',
-    turfName: 'Big Bounce Turf',
-    turfLocality: 'Govind Nagar',
-    turfAddress: 'Tidke Colony Road, Radha Vasudev Batavia Nagar, Govind Nagar, Nashik',
-    courtName: '6v6 Football Pitch (Main)',
-    sport: 'football',
-    date: getTodayDateString(),
-    slotId: `big-bounce-govind-nagar-football-${getTodayDateString()}-1900`,
-    timeSlotDisplay: '7:00 PM - 8:00 PM',
-    playerName: 'Aditya Sonawane',
-    playerPhone: '+91 98220 91823',
-    playerEmail: 'aditya.sonawane@gmail.com',
-    teamSize: 10,
-    specialNotes: 'Need yellow bibs and 1 match football',
-    totalAmount: 900,
-    depositPaid: 150,
-    balanceDue: 750,
-    status: 'token_active',
-    createdAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-    paymentMethod: 'UPI',
-    paymentTxnId: 'UPI-9842103984',
-  },
-  {
-    id: 'book-2',
-    tokenId: '#TR-3190M',
-    turfId: 'big-bounce-govind-nagar',
-    turfName: 'Big Bounce Turf',
-    turfLocality: 'Govind Nagar',
-    turfAddress: 'Tidke Colony Road, Radha Vasudev Batavia Nagar, Govind Nagar, Nashik',
-    courtName: 'Box Cricket Arena',
-    sport: 'box_cricket',
-    date: getTodayDateString(),
-    slotId: `big-bounce-govind-nagar-box_cricket-${getTodayDateString()}-2000`,
-    timeSlotDisplay: '8:00 PM - 9:00 PM',
-    playerName: 'Rohan Deshmukh',
-    playerPhone: '+91 97650 33812',
-    playerEmail: 'rohan.d@nashikcorp.in',
-    teamSize: 12,
-    specialNotes: 'Inter-corporate friendly box cricket match',
-    totalAmount: 900,
-    depositPaid: 150,
-    balanceDue: 750,
-    status: 'token_active',
-    createdAt: new Date(Date.now() - 3600000 * 4).toISOString(),
-    paymentMethod: 'GPay',
-    paymentTxnId: 'UPI-8712398421',
-  },
-  {
-    id: 'book-3',
-    tokenId: '#TR-9041P',
-    turfId: 'kridabhumi-dwarka',
-    turfName: 'Kridabhumi - The Multisports Turf',
-    turfLocality: 'Dwarka',
-    turfAddress: 'Tigrania Road, Behind Maruti Wafers, Dwarka Area, Nashik',
-    courtName: 'Main Box Cricket Pitch',
-    sport: 'box_cricket',
-    date: getTodayDateString(),
-    slotId: `kridabhumi-dwarka-box_cricket-${getTodayDateString()}-1800`,
-    timeSlotDisplay: '6:00 PM - 7:00 PM',
-    playerName: 'Nikhil Wagh',
-    playerPhone: '+91 94222 18940',
-    playerEmail: 'nikhil.wagh@kkwec.edu',
-    teamSize: 12,
-    specialNotes: 'College team practice session; need 2 tape tennis balls',
-    totalAmount: 900,
-    depositPaid: 150,
-    balanceDue: 750,
-    status: 'token_active',
-    createdAt: new Date(Date.now() - 3600000 * 6).toISOString(),
-    paymentMethod: 'PhonePe',
-    paymentTxnId: 'UPI-4491028341',
-  },
-];
+// Start with zero predefined mock bookings; all slots open for real user reservations
+export const INITIAL_BOOKINGS: Booking[] = [];

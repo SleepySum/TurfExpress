@@ -1,16 +1,30 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useTurf } from '@/context/TurfContext';
-import { X, Ticket, Calendar, Clock, MapPin, QrCode, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { X, Ticket, Calendar, Clock, MapPin, CheckCircle2 } from 'lucide-react';
 
 export const MyBookingsDrawer: React.FC = () => {
   const { isMyBookingsOpen, setIsMyBookingsOpen, bookings, openPassModal } = useTurf();
 
+  useEffect(() => {
+    if (!isMyBookingsOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMyBookingsOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isMyBookingsOpen, setIsMyBookingsOpen]);
+
   if (!isMyBookingsOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-brunswick-950/80 backdrop-blur-sm animate-fadeIn">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="My Booking Passes"
+      className="fixed inset-0 z-50 flex justify-end bg-brunswick-950/80 backdrop-blur-sm animate-fadeIn"
+    >
       <div className="w-full max-w-md bg-cream dark:bg-brunswick-950 h-full shadow-2xl flex flex-col justify-between border-l border-brunswick/15 dark:border-champagne/15">
         
         {/* Drawer Header */}

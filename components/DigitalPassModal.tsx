@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useTurf } from '@/context/TurfContext';
 import QRCode from 'qrcode';
 import {
@@ -17,59 +18,103 @@ import {
   QrCode,
   Sparkles,
   ArrowRight,
-  ExternalLink,
 } from 'lucide-react';
 
 export const DigitalPassModal: React.FC = () => {
-  const { selectedBookingForPass, closePassModal, checkInBooking, setRole } = useTurf();
-  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const { selectedBookingForPass, closePassModal, checkInBooking } = useTurf();
+  const [qrState, setQrState] = useState<{ tokenId: string; url: string } | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
-  const [isCheckInSimulated, setIsCheckInSimulated] = useState<boolean>(false);
+  const [shareFeedback, setShareFeedback] = useState<string>('');
 
   useEffect(() => {
-    if (selectedBookingForPass) {
-      // Generate clean crisp QR Code Data URL
-      const qrPayload = JSON.stringify({
-        token: selectedBookingForPass.tokenId,
-        player: selectedBookingForPass.playerName,
-        turf: selectedBookingForPass.turfName,
-        slot: selectedBookingForPass.timeSlotDisplay,
-        date: selectedBookingForPass.date,
-        due: selectedBookingForPass.balanceDue,
+    if (!selectedBookingForPass) return;
+
+    let cancelled = false;
+    // Compact bounded QR payload so long names/notes never overflow QR capacity
+    const qrPayload = JSON.stringify({
+      token: selectedBookingForPass.tokenId,
+      player: selectedBookingForPass.playerName.slice(0, 40),
+      turfId: selectedBookingForPass.turfId,
+      slot: selectedBookingForPass.timeSlotDisplay.slice(0, 48),
+      date: selectedBookingForPass.date,
+      due: selectedBookingForPass.balanceDue,
+    });
+
+    QRCode.toDataURL(qrPayload, {
+      width: 240,
+      margin: 1.5,
+      color: {
+        dark: '#0F172A',
+        light: '#FFFFFF',
+      },
+    })
+      .then((url) => {
+        if (!cancelled) {
+          setQrState({ tokenId: selectedBookingForPass.tokenId, url });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setQrState(null);
       });
 
-      QRCode.toDataURL(qrPayload, {
-        width: 240,
-        margin: 1.5,
-        color: {
-          dark: '#0F172A',
-          light: '#FFFFFF',
-        },
-      })
-        .then((url) => setQrDataUrl(url))
-        .catch((err) => console.error('QR code error', err));
-    }
+    return () => {
+      cancelled = true;
+    };
   }, [selectedBookingForPass]);
+
+  useEffect(() => {
+    if (!selectedBookingForPass) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closePassModal();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedBookingForPass, closePassModal]);
 
   if (!selectedBookingForPass) return null;
 
+  const qrDataUrl = qrState?.tokenId === selectedBookingForPass.tokenId ? qrState.url : '';
   const isCheckedIn = selectedBookingForPass.status === 'checked_in';
 
-  const copyToken = () => {
-    navigator.clipboard.writeText(selectedBookingForPass.tokenId);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const copyToken = async () => {
+    try {
+      await navigator.clipboard.writeText(selectedBookingForPass.tokenId);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setShareFeedback('Copy blocked by browser permissions. Please copy the token manually.');
+      setTimeout(() => setShareFeedback(''), 3000);
+    }
+  };
+
+  const handleShare = async () => {
+    const shareText = `TurfSync Booking Pass!\nTurf: ${selectedBookingForPass.turfName}\nDate: ${selectedBookingForPass.date} (${selectedBookingForPass.timeSlotDisplay})\nToken: ${selectedBookingForPass.tokenId}\nBalance at venue: ₹${selectedBookingForPass.balanceDue}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'TurfSync Gate Pass', text: shareText });
+      } else {
+        await navigator.clipboard.writeText(shareText);
+        setShareFeedback('Pass details copied to clipboard for WhatsApp sharing!');
+        setTimeout(() => setShareFeedback(''), 3000);
+      }
+    } catch {
+      setShareFeedback('Unable to copy/share automatically in this browser.');
+      setTimeout(() => setShareFeedback(''), 3000);
+    }
   };
 
   const handleSimulateCheckIn = () => {
-    setIsCheckInSimulated(true);
     checkInBooking(selectedBookingForPass.tokenId);
-    setTimeout(() => setIsCheckInSimulated(false), 1000);
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-brunswick-950/80 backdrop-blur-md animate-fadeIn">
-      <div className="relative w-full max-w-md rounded-[32px] bg-cream dark:bg-brunswick-950 border border-brunswick/15 dark:border-champagne/15 shadow-modal overflow-hidden max-h-[94vh] flex flex-col">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Digital Boarding Pass"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-brunswick-950/80 backdrop-blur-md animate-fadeIn print:static print:bg-white print:p-0"
+    >
+      <div className="relative w-full max-w-md rounded-[32px] bg-cream dark:bg-brunswick-950 border border-brunswick/15 dark:border-champagne/15 shadow-modal overflow-hidden max-h-[94vh] flex flex-col print:shadow-none print:border-none print:max-h-none">
         
         {/* Top Dismiss Bar */}
         <div className="p-4 sm:p-5 flex items-center justify-between border-b border-brunswick/10 dark:border-champagne/10 bg-champagne/30 dark:bg-brunswick-900/60">
@@ -197,6 +242,7 @@ export const DigitalPassModal: React.FC = () => {
               {/* Dynamic QR Code Canvas/Image */}
               <div className="p-2 bg-white rounded-xl shadow-xs border border-brunswick/10 shrink-0">
                 {qrDataUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
                   <img src={qrDataUrl} alt="Booking QR Code" className="w-24 h-24 object-contain" />
                 ) : (
                   <div className="w-24 h-24 bg-champagne/20 flex items-center justify-center">
@@ -237,9 +283,15 @@ export const DigitalPassModal: React.FC = () => {
           </div>
 
           {/* Action Buttons */}
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 print:hidden">
+            {shareFeedback && (
+              <p className="text-[11px] font-semibold text-center text-moss dark:text-moss-300 bg-champagne/40 dark:bg-brunswick-900 rounded-xl py-2 px-3">
+                {shareFeedback}
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <button
+                type="button"
                 onClick={() => window.print()}
                 className="py-2.5 px-4 rounded-full border border-brunswick/15 dark:border-champagne/15 bg-champagne/20 hover:bg-champagne/40 dark:bg-brunswick-800 dark:hover:bg-brunswick-750 font-semibold text-xs text-brunswick dark:text-champagne transition flex items-center justify-center gap-1.5"
               >
@@ -248,15 +300,8 @@ export const DigitalPassModal: React.FC = () => {
               </button>
 
               <button
-                onClick={() => {
-                  const shareText = `Horizon Turfs Booking Pass!\nTurf: ${selectedBookingForPass.turfName}\nDate: ${selectedBookingForPass.date} (${selectedBookingForPass.timeSlotDisplay})\nToken: ${selectedBookingForPass.tokenId}\nBalance at venue: ₹${selectedBookingForPass.balanceDue}`;
-                  if (navigator.share) {
-                    navigator.share({ title: 'Horizon Turfs Pass', text: shareText });
-                  } else {
-                    navigator.clipboard.writeText(shareText);
-                    alert('Booking details copied to clipboard to share on WhatsApp!');
-                  }
-                }}
+                type="button"
+                onClick={handleShare}
                 className="py-2.5 px-4 rounded-full border border-brunswick/15 dark:border-champagne/15 bg-champagne/20 hover:bg-champagne/40 dark:bg-brunswick-800 dark:hover:bg-brunswick-750 font-semibold text-xs text-brunswick dark:text-champagne transition flex items-center justify-center gap-1.5"
               >
                 <Share2 className="w-3.5 h-3.5" />
@@ -267,6 +312,7 @@ export const DigitalPassModal: React.FC = () => {
             {/* Test Simulation Button: Jump to Owner View or Simulate Gate Check-In */}
             {!isCheckedIn ? (
               <button
+                type="button"
                 onClick={handleSimulateCheckIn}
                 className="w-full py-2.5 px-4 rounded-full bg-moss hover:bg-moss-600 text-white font-bold text-xs transition flex items-center justify-center gap-1.5 shadow-md active:scale-95"
               >
@@ -274,16 +320,14 @@ export const DigitalPassModal: React.FC = () => {
                 <span>Simulate Venue Check-In (Test Owner Flow)</span>
               </button>
             ) : (
-              <button
-                onClick={() => {
-                  closePassModal();
-                  setRole('owner');
-                }}
+              <Link
+                href="/owner-portal"
+                onClick={closePassModal}
                 className="w-full py-2.5 px-4 rounded-full bg-brunswick text-champagne hover:bg-brunswick-800 dark:bg-champagne dark:text-brunswick dark:hover:bg-champagne/90 font-bold text-xs transition flex items-center justify-center gap-1.5 shadow-md active:scale-95"
               >
                 <span>View in Turf Owner Portal</span>
                 <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+              </Link>
             )}
           </div>
 

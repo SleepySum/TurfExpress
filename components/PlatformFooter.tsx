@@ -1,29 +1,23 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useTurf } from '@/context/TurfContext';
 import { SportType } from '@/types/turf';
 import {
   Search,
-  ArrowUpRight,
-  ShieldCheck,
-  Zap,
   CreditCard,
   QrCode,
   DollarSign,
   CloudRain,
-  Phone,
   Building,
   CheckCircle2,
   AlertCircle,
-  ExternalLink,
   Lock,
   X,
-  Send,
-  HelpCircle,
   RefreshCw,
 } from 'lucide-react';
+import { getTodayDateString } from '@/data/mockTurfs';
 
 export const PlatformFooter: React.FC = () => {
   const {
@@ -31,8 +25,8 @@ export const PlatformFooter: React.FC = () => {
     setFilterState,
     bookings,
     openPassModal,
-    verifyToken,
     slots,
+    turfs,
   } = useTurf();
 
   // Token retrieval state
@@ -40,13 +34,27 @@ export const PlatformFooter: React.FC = () => {
   const [retrievalError, setRetrievalError] = useState('');
   const [isSearchingToken, setIsSearchingToken] = useState(false);
 
-  // Rain-Out Policy Modal state
+  // Rain-Out & Terms Modals state
   const [isRainOutModalOpen, setIsRainOutModalOpen] = useState(false);
+  const [isTermsModalOpen, setIsTermsModalOpen] = useState(false);
 
   // Owner Inquire Drawer state
   const [isOwnerInquiryOpen, setIsOwnerInquiryOpen] = useState(false);
   const [ownerInquirySuccess, setOwnerInquirySuccess] = useState(false);
-  const [inquiryForm, setInquiryForm] = useState({ name: '', phone: '', turfName: '', locality: 'Koramangala' });
+  const [inquiryForm, setInquiryForm] = useState({ name: '', phone: '', turfName: '', locality: 'Govind Nagar' });
+
+  useEffect(() => {
+    if (!isRainOutModalOpen && !isOwnerInquiryOpen && !isTermsModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsRainOutModalOpen(false);
+        setIsOwnerInquiryOpen(false);
+        setIsTermsModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isRainOutModalOpen, isOwnerInquiryOpen, isTermsModalOpen]);
 
   // Handle Token Retrieval
   const handleRetrieveToken = (e?: React.FormEvent, directValue?: string) => {
@@ -64,16 +72,18 @@ export const PlatformFooter: React.FC = () => {
     setTimeout(() => {
       setIsSearchingToken(false);
 
-      // Check by token ID or by phone number
+      // Check by token ID or exact trailing 10-digit phone number
       const cleanQuery = query.replace('#', '');
+      const inputPhoneDigits = query.replace(/\D/g, '');
+      const inputLast10 = inputPhoneDigits.length >= 10 ? inputPhoneDigits.slice(-10) : '';
       const found = bookings.find((b) => {
         const bTokenClean = b.tokenId.replace('#', '').toUpperCase();
-        const bPhoneClean = b.playerPhone.replace(/\D/g, '');
-        const inputPhoneClean = query.replace(/\D/g, '');
+        const bPhoneDigits = b.playerPhone.replace(/\D/g, '');
+        const bLast10 = bPhoneDigits.length >= 10 ? bPhoneDigits.slice(-10) : bPhoneDigits;
         return (
           b.tokenId.toUpperCase() === query ||
           bTokenClean === cleanQuery ||
-          (inputPhoneClean.length >= 10 && bPhoneClean.includes(inputPhoneClean))
+          (inputLast10.length === 10 && bLast10 === inputLast10)
         );
       });
 
@@ -104,11 +114,24 @@ export const PlatformFooter: React.FC = () => {
     }
   };
 
-  // Calculate slots available per locality
+  const today = getTodayDateString();
+
+  // Live available slots count per Nashik locality for today
   const getLocalitySlotsCount = (locality: string) => {
-    return slots.filter((s) => s.status === 'available').length > 0
-      ? Math.max(2, Math.floor(totalAvailableSlotsToday / 3))
-      : 0;
+    const target = locality.toLowerCase();
+    const matchingTurfIds = new Set(
+      turfs
+        .filter(
+          (t) =>
+            t.locality.toLowerCase().includes(target) ||
+            t.address.toLowerCase().includes(target) ||
+            (t.zone ? t.zone.toLowerCase().includes(target) : false)
+        )
+        .map((t) => t.id)
+    );
+    return slots.filter(
+      (s) => s.date === today && s.status === 'available' && matchingTurfIds.has(s.turfId)
+    ).length;
   };
 
   const handleInquirySubmit = (e: React.FormEvent) => {
@@ -117,7 +140,7 @@ export const PlatformFooter: React.FC = () => {
     setTimeout(() => {
       setOwnerInquirySuccess(false);
       setIsOwnerInquiryOpen(false);
-      setInquiryForm({ name: '', phone: '', turfName: '', locality: 'Koramangala' });
+      setInquiryForm({ name: '', phone: '', turfName: '', locality: 'Govind Nagar' });
     }, 2000);
   };
 
@@ -241,35 +264,37 @@ export const PlatformFooter: React.FC = () => {
           {/* Column 1: Brand Identity & Live City Pulse (Span 4 cols) */}
           <div className="md:col-span-4 space-y-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-base shadow-md">
+              <div className="w-9 h-9 rounded-2xl bg-champagne text-brunswick flex items-center justify-center font-black text-base shadow-md">
                 T
               </div>
-              <span className="text-xl font-bold tracking-tight text-white font-sans">
-                Turf<span className="text-emerald-400">Sync</span>
+              <span className="text-xl font-bold tracking-tight text-champagne font-sans">
+                <span className="text-buff font-black">T</span>
+                <span className="text-paynes-200">urf</span>
+                <span>Sync</span>
               </span>
             </div>
 
-            <p className="text-xs text-slate-300 leading-relaxed font-light">
+            <p className="text-xs text-champagne/75 leading-relaxed font-light">
               The unified city sports turf remaining-slot booking platform. Lock prime evening pitches with a transparent ~15% micro-deposit (₹150) and settle the rest directly with the venue manager.
             </p>
 
             {/* Live City Status Pill */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold shadow-sm">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-moss/20 border border-moss/40 text-champagne text-xs font-semibold shadow-sm">
+              <span className="w-2 h-2 rounded-full bg-moss animate-ping" />
               <span>Live Sync: {totalAvailableSlotsToday} Remaining Slots Tonight</span>
             </div>
           </div>
 
           {/* Column 2: Book by Sport (Working Filter Links) */}
           <div className="md:col-span-3 space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-white">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-champagne">
               Book by Sport
             </h4>
-            <ul className="space-y-2 text-xs text-slate-300 font-medium">
+            <ul className="space-y-2 text-xs text-champagne/80 font-medium">
               <li>
                 <button
                   onClick={() => handleSportFilter('football')}
-                  className="hover:text-emerald-300 transition block text-left"
+                  className="hover:text-white transition block text-left"
                 >
                   5v5 & 7v7 Football
                 </button>
@@ -277,7 +302,7 @@ export const PlatformFooter: React.FC = () => {
               <li>
                 <button
                   onClick={() => handleSportFilter('box_cricket')}
-                  className="hover:text-emerald-300 transition block text-left"
+                  className="hover:text-white transition block text-left"
                 >
                   Box Cricket Arenas
                 </button>
@@ -285,7 +310,7 @@ export const PlatformFooter: React.FC = () => {
               <li>
                 <button
                   onClick={() => handleSportFilter('padel_tennis')}
-                  className="hover:text-emerald-300 transition block text-left"
+                  className="hover:text-white transition block text-left"
                 >
                   Padel & Tennis Courts
                 </button>
@@ -293,7 +318,7 @@ export const PlatformFooter: React.FC = () => {
               <li>
                 <button
                   onClick={() => handleSportFilter('pickleball')}
-                  className="hover:text-emerald-300 transition block text-left"
+                  className="hover:text-white transition block text-left"
                 >
                   Tournament Pickleball
                 </button>
@@ -301,13 +326,18 @@ export const PlatformFooter: React.FC = () => {
               <li>
                 <button
                   onClick={() => {
-                    setFilterState((p) => ({ ...p, timeBucket: 'latenight' }));
+                    setFilterState((p) => ({
+                      ...p,
+                      sport: 'all',
+                      locality: 'all',
+                      timeBucket: 'latenight',
+                    }));
                     const el = document.getElementById('booking-engine');
                     el?.scrollIntoView({ behavior: 'smooth' });
                   }}
-                  className="hover:text-emerald-300 transition block text-left text-amber-300"
+                  className="hover:text-champagne transition block text-left text-buff font-semibold"
                 >
-                  Midnight Floodlit Slots (10 PM - 1 AM)
+                  Midnight Floodlit Slots (10 PM - 2 AM)
                 </button>
               </li>
             </ul>
@@ -315,43 +345,46 @@ export const PlatformFooter: React.FC = () => {
 
           {/* Column 3: Popular City Zones / Localities */}
           <div className="md:col-span-2 space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-white">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-champagne">
               City Zones
             </h4>
-            <ul className="space-y-2 text-xs text-slate-300 font-medium">
+            <ul className="space-y-2 text-xs text-champagne/80 font-medium">
               {[
-                { name: 'Govind Nagar', count: '6 open' },
-                { name: 'Dwarka', count: '4 open' },
-                { name: 'Panchavati', count: '8 open' },
-                { name: 'Pathardi Phata', count: '5 open' },
-                { name: 'Nashik Road', count: '6 open' },
-                { name: 'Mahiravni', count: 'Open 24/7' },
-              ].map((loc) => (
-                <li key={loc.name}>
-                  <button
-                    onClick={() => handleLocalityFilter(loc.name)}
-                    className="hover:text-emerald-300 transition flex items-center justify-between w-full text-left"
-                  >
-                    <span>{loc.name}</span>
-                    <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-white/10 text-emerald-400 font-normal">
-                      {loc.count}
-                    </span>
-                  </button>
-                </li>
-              ))}
+                { name: 'Govind Nagar', is24x7: false },
+                { name: 'Dwarka', is24x7: false },
+                { name: 'Panchavati', is24x7: false },
+                { name: 'Pathardi Phata', is24x7: false },
+                { name: 'Nashik Road', is24x7: false },
+                { name: 'Mahiravni', is24x7: true },
+              ].map((loc) => {
+                const openCount = getLocalitySlotsCount(loc.name);
+                return (
+                  <li key={loc.name}>
+                    <button
+                      onClick={() => handleLocalityFilter(loc.name)}
+                      className="hover:text-champagne transition flex items-center justify-between w-full text-left"
+                    >
+                      <span>{loc.name}</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-moss-300 font-semibold">
+                        {loc.is24x7 ? `${openCount} • 24/7` : `${openCount} open`}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </div>
 
           {/* Column 4: For Turf Owners & Partners */}
           <div className="md:col-span-3 space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-white">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-champagne">
               For Turf Partners
             </h4>
-            <ul className="space-y-2 text-xs text-slate-300 font-medium">
+            <ul className="space-y-2 text-xs text-champagne/80 font-medium">
               <li>
                 <Link
                   href="/owner-portal"
-                  className="hover:text-emerald-300 transition flex items-center gap-1 text-emerald-400"
+                  className="hover:text-white transition flex items-center gap-1.5 text-moss-300 font-semibold"
                 >
                   <Lock className="w-3 h-3" />
                   <span>Owner Dashboard Login</span>
@@ -360,7 +393,7 @@ export const PlatformFooter: React.FC = () => {
               <li>
                 <Link
                   href="/owner-portal"
-                  className="hover:text-emerald-300 transition block"
+                  className="hover:text-white transition block"
                 >
                   Token Verification & Gate Scan
                 </Link>
@@ -368,7 +401,7 @@ export const PlatformFooter: React.FC = () => {
               <li>
                 <Link
                   href="/owner-portal"
-                  className="hover:text-emerald-300 transition block"
+                  className="hover:text-white transition block"
                 >
                   Offline Walk-In Slot Blocker
                 </Link>
@@ -376,7 +409,7 @@ export const PlatformFooter: React.FC = () => {
               <li>
                 <button
                   onClick={() => setIsRainOutModalOpen(true)}
-                  className="hover:text-emerald-300 transition text-left block"
+                  className="hover:text-white transition text-left block"
                 >
                   Zero-Double-Booking Guarantee
                 </button>
@@ -384,7 +417,7 @@ export const PlatformFooter: React.FC = () => {
               <li>
                 <button
                   onClick={() => setIsOwnerInquiryOpen(true)}
-                  className="hover:text-emerald-300 transition text-left block"
+                  className="hover:text-white transition text-left block"
                 >
                   List Your Turf / Partner Support
                 </button>
@@ -468,9 +501,13 @@ export const PlatformFooter: React.FC = () => {
               <span>Rain-Out & Instant Refund Policy</span>
             </button>
             <span>•</span>
-            <span className="text-champagne/70 hover:text-white cursor-pointer transition">
+            <button
+              type="button"
+              onClick={() => setIsTermsModalOpen(true)}
+              className="text-champagne/70 hover:text-white cursor-pointer transition underline underline-offset-4"
+            >
               Terms of Booking
-            </span>
+            </button>
           </div>
         </div>
 
@@ -485,49 +522,57 @@ export const PlatformFooter: React.FC = () => {
 
       {/* Rain-Out & Instant Deposit Refund Policy Modal */}
       {isRainOutModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fadeIn">
-          <div className="relative w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-700 p-6 sm:p-8 text-white space-y-5 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Rain-Out and Weather Refund Policy"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-brunswick-950/80 backdrop-blur-md animate-fadeIn"
+        >
+          <div className="relative w-full max-w-lg rounded-[32px] bg-cream dark:bg-brunswick-950 border border-brunswick/15 dark:border-champagne/15 p-6 sm:p-8 text-brunswick dark:text-champagne space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-brunswick/10 dark:border-champagne/10 pb-4">
               <div className="flex items-center gap-2">
-                <CloudRain className="w-5 h-5 text-blue-400" />
-                <h3 className="text-lg font-bold">Rain-Out & Weather Refund Policy</h3>
+                <CloudRain className="w-5 h-5 text-moss" />
+                <h3 className="text-lg font-black">Rain-Out & Weather Refund Policy</h3>
               </div>
               <button
+                type="button"
+                aria-label="Close Rain-Out Policy"
                 onClick={() => setIsRainOutModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center"
+                className="w-8 h-8 rounded-full bg-champagne/50 hover:bg-champagne dark:bg-brunswick-800 dark:hover:bg-brunswick-700 flex items-center justify-center transition"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <div className="space-y-3 text-xs sm:text-sm text-paynes dark:text-champagne/80 leading-relaxed">
               <p>
-                Because TurfSync uses a <strong>small pre-booking token deposit (~₹150)</strong>, weather cancellations are friction-free:
+                Because TurfSync uses a <strong className="text-brunswick dark:text-champagne">small pre-booking token deposit (~₹150)</strong>, weather cancellations are friction-free:
               </p>
-              <div className="p-4 rounded-xl bg-slate-800/80 border border-slate-700 space-y-2">
-                <div className="flex items-start gap-2 font-semibold text-emerald-300">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />
+              <div className="p-4 rounded-2xl bg-champagne/30 dark:bg-brunswick-900/70 border border-brunswick/15 dark:border-champagne/15 space-y-2">
+                <div className="flex items-start gap-2 font-bold text-moss dark:text-moss-300">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>100% Instant Token Refund or Reschedule</span>
                 </div>
-                <p className="text-xs text-slate-300 pl-6">
+                <p className="text-xs text-paynes dark:text-champagne/75 pl-6">
                   If rain or extreme weather makes the turf unplayable, your ₹150 deposit is credited back to your original UPI account within 15 minutes, or shifted to another date of your choice.
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl bg-slate-800/80 border border-slate-700 space-y-2">
-                <div className="flex items-start gap-2 font-semibold text-emerald-300">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />
+              <div className="p-4 rounded-2xl bg-champagne/30 dark:bg-brunswick-900/70 border border-brunswick/15 dark:border-champagne/15 space-y-2">
+                <div className="flex items-start gap-2 font-bold text-moss dark:text-moss-300">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>No Large Funds Tied Up</span>
                 </div>
-                <p className="text-xs text-slate-300 pl-6">
+                <p className="text-xs text-paynes dark:text-champagne/75 pl-6">
                   Unlike platforms requiring ₹1,500+ full upfront payments, you never have large amounts locked in waiting for venue refund approvals.
                 </p>
               </div>
             </div>
 
             <button
+              type="button"
               onClick={() => setIsRainOutModalOpen(false)}
-              className="w-full py-3 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition"
+              className="w-full py-3 rounded-full bg-brunswick hover:bg-brunswick-800 text-champagne dark:bg-champagne dark:text-brunswick font-bold text-sm transition"
             >
               Understood
             </button>
@@ -537,16 +582,23 @@ export const PlatformFooter: React.FC = () => {
 
       {/* Onboard Your Arena / Partner Inquiry Drawer Modal */}
       {isOwnerInquiryOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fadeIn">
-          <div className="relative w-full max-w-md rounded-3xl bg-slate-900 border border-slate-700 p-6 sm:p-8 text-white space-y-5 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="List Your Arena on TurfSync"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-brunswick-950/80 backdrop-blur-md animate-fadeIn"
+        >
+          <div className="relative w-full max-w-md rounded-[32px] bg-cream dark:bg-brunswick-950 border border-brunswick/15 dark:border-champagne/15 p-6 sm:p-8 text-brunswick dark:text-champagne space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-brunswick/10 dark:border-champagne/10 pb-4">
               <div className="flex items-center gap-2">
-                <Building className="w-5 h-5 text-emerald-400" />
-                <h3 className="text-lg font-bold">List Your Arena on TurfSync</h3>
+                <Building className="w-5 h-5 text-moss" />
+                <h3 className="text-lg font-black">List Your Arena on TurfSync</h3>
               </div>
               <button
+                type="button"
+                aria-label="Close Partner Inquiry"
                 onClick={() => setIsOwnerInquiryOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center"
+                className="w-8 h-8 rounded-full bg-champagne/50 hover:bg-champagne dark:bg-brunswick-800 dark:hover:bg-brunswick-700 flex items-center justify-center transition"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -554,85 +606,135 @@ export const PlatformFooter: React.FC = () => {
 
             {ownerInquirySuccess ? (
               <div className="py-8 text-center space-y-2">
-                <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
-                <h4 className="text-base font-bold text-white">Inquiry Received!</h4>
-                <p className="text-xs text-slate-300">
-                  Our city turf onboarding specialist will call you within 2 hours to activate your venue portal.
+                <CheckCircle2 className="w-12 h-12 text-moss mx-auto" />
+                <h4 className="text-base font-black text-brunswick dark:text-champagne">Inquiry Received!</h4>
+                <p className="text-xs text-paynes dark:text-champagne/75">
+                  Our Nashik turf onboarding specialist will call you within 2 hours to activate your venue portal.
                 </p>
               </div>
             ) : (
               <form onSubmit={handleInquirySubmit} className="space-y-3.5 text-xs">
-                <p className="text-slate-300 text-xs">
-                  Join 5+ city venues filling remaining slots with zero no-show risk.
+                <p className="text-paynes dark:text-champagne/75 text-xs">
+                  Join {turfs.length} verified Nashik venues filling remaining slots with zero no-show risk.
                 </p>
 
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                  <label htmlFor="inquiry-name" className="text-[10px] uppercase font-bold text-paynes dark:text-champagne/60 block mb-1">
                     Manager / Owner Name *
                   </label>
                   <input
+                    id="inquiry-name"
                     type="text"
                     required
+                    maxLength={80}
                     placeholder="e.g. Vikramaditya Rao"
                     value={inquiryForm.name}
                     onChange={(e) => setInquiryForm({ ...inquiryForm, name: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-brunswick-900 border border-brunswick/15 dark:border-champagne/20 text-brunswick dark:text-champagne focus:outline-none focus:border-moss"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                  <label htmlFor="inquiry-phone" className="text-[10px] uppercase font-bold text-paynes dark:text-champagne/60 block mb-1">
                     Contact Mobile Number *
                   </label>
                   <input
+                    id="inquiry-phone"
                     type="tel"
                     required
+                    maxLength={14}
                     placeholder="10-digit phone number"
                     value={inquiryForm.phone}
                     onChange={(e) => setInquiryForm({ ...inquiryForm, phone: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-brunswick-900 border border-brunswick/15 dark:border-champagne/20 text-brunswick dark:text-champagne focus:outline-none focus:border-moss"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                  <label htmlFor="inquiry-turf" className="text-[10px] uppercase font-bold text-paynes dark:text-champagne/60 block mb-1">
                     Arena / Turf Name *
                   </label>
                   <input
+                    id="inquiry-turf"
                     type="text"
                     required
+                    maxLength={80}
                     placeholder="e.g. SkyTurf Arena"
                     value={inquiryForm.turfName}
                     onChange={(e) => setInquiryForm({ ...inquiryForm, turfName: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-brunswick-900 border border-brunswick/15 dark:border-champagne/20 text-brunswick dark:text-champagne focus:outline-none focus:border-moss"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                  <label htmlFor="inquiry-locality" className="text-[10px] uppercase font-bold text-paynes dark:text-champagne/60 block mb-1">
                     Locality / Zone
                   </label>
                   <select
+                    id="inquiry-locality"
                     value={inquiryForm.locality}
                     onChange={(e) => setInquiryForm({ ...inquiryForm, locality: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-brunswick-900 border border-brunswick/15 dark:border-champagne/20 text-brunswick dark:text-champagne focus:outline-none focus:border-moss"
                   >
-                    <option value="Koramangala">Koramangala</option>
-                    <option value="Indiranagar">Indiranagar</option>
-                    <option value="HSR Layout">HSR Layout</option>
-                    <option value="Whitefield">Whitefield</option>
-                    <option value="Bellandur">Bellandur</option>
+                    <option value="Govind Nagar">Govind Nagar / Tidke Colony</option>
+                    <option value="Dwarka">Dwarka / Pakhal Road</option>
+                    <option value="Panchavati">Panchavati / Amrutdham / Konark Nagar</option>
+                    <option value="Pathardi Phata">Pathardi Phata</option>
+                    <option value="Nashik Road">Nashik Road</option>
+                    <option value="Mahiravni">Mahiravni / Trimbakeshwar Rd</option>
                   </select>
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full py-3 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition mt-2 shadow-lg"
+                  className="w-full py-3 rounded-full bg-brunswick hover:bg-brunswick-800 text-champagne dark:bg-champagne dark:text-brunswick font-bold text-sm transition mt-2 shadow-lg"
                 >
                   Submit Turf Onboarding Request ↗
                 </button>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Terms of Booking Modal */}
+      {isTermsModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Terms of Booking"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-brunswick-950/80 backdrop-blur-md animate-fadeIn"
+        >
+          <div className="relative w-full max-w-lg rounded-[32px] bg-cream dark:bg-brunswick-950 border border-brunswick/15 dark:border-champagne/15 p-6 sm:p-8 text-brunswick dark:text-champagne space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-brunswick/10 dark:border-champagne/10 pb-4">
+              <h3 className="text-lg font-black">TurfSync Terms of Booking</h3>
+              <button
+                type="button"
+                aria-label="Close Terms of Booking"
+                onClick={() => setIsTermsModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-champagne/50 hover:bg-champagne dark:bg-brunswick-800 dark:hover:bg-brunswick-700 flex items-center justify-center transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs sm:text-sm text-paynes dark:text-champagne/80 leading-relaxed">
+              <p>
+                <strong>1. Token Deposit Lock:</strong> Paying the online token deposit (₹100–₹150/hr) reserves the selected time window exclusively under your pass ID.
+              </p>
+              <p>
+                <strong>2. Venue Balance Settlement:</strong> Present your 6-character token or QR code at venue reception 10 minutes before kickoff and settle the remaining court fee via Cash or UPI.
+              </p>
+              <p>
+                <strong>3. Cancellations & Weather:</strong> Rain-outs qualify for a 100% instant token refund or free reschedule. Standard cancellations should be communicated at least 2 hours prior to kickoff.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsTermsModalOpen(false)}
+              className="w-full py-3 rounded-full bg-brunswick hover:bg-brunswick-800 text-champagne dark:bg-champagne dark:text-brunswick font-bold text-sm transition"
+            >
+              Close
+            </button>
           </div>
         </div>
       )}

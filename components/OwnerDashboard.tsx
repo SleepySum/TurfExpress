@@ -12,14 +12,9 @@ import {
   Unlock,
   CreditCard,
   DollarSign,
-  TrendingUp,
-  UserCheck,
   Calendar,
-  Building,
-  Sparkles,
   QrCode,
   Check,
-  RefreshCw,
 } from 'lucide-react';
 import { getTodayDateString } from '@/data/mockTurfs';
 
@@ -46,7 +41,10 @@ export const OwnerDashboard: React.FC = () => {
   } | null>(null);
   const [slotStatusFilter, setSlotStatusFilter] = useState<'all' | 'token_active' | 'checked_in' | 'booked_offline' | 'available'>('all');
 
-  const currentTurf = turfs.find((t) => t.id === selectedTurfForOwner) || turfs[0];
+  const currentTurf =
+    selectedTurfForOwner === 'all'
+      ? null
+      : turfs.find((t) => t.id === selectedTurfForOwner) || turfs[0];
 
   // Verified bookings for selected turf today
   const todayBookings = bookings.filter((b) => {
@@ -136,19 +134,20 @@ export const OwnerDashboard: React.FC = () => {
             </span>
           </div>
           <h2 className="text-2xl sm:text-3xl font-black tracking-tight mt-1 text-champagne">
-            {selectedTurfForOwner === 'all' ? 'All Managed City Turfs' : currentTurf.name}
+            {currentTurf ? currentTurf.name : 'All Managed City Turfs'}
           </h2>
           <p className="text-xs text-champagne/70 mt-1">
-            Manager: {currentTurf.ownerName} • {today} • Token Check-in & Offline Sync Engine
+            {currentTurf ? `Manager: ${currentTurf.ownerName}` : `City-Wide Operations • ${turfs.length} Arenas`} • {today} • Token Check-in & Offline Sync Engine
           </p>
         </div>
 
         {/* Managed Turf Switcher */}
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          <label className="text-xs text-champagne/70 font-semibold whitespace-nowrap hidden sm:block">
+          <label htmlFor="owner-turf-switcher" className="text-xs text-champagne/70 font-semibold whitespace-nowrap hidden sm:block">
             Viewing:
           </label>
           <select
+            id="owner-turf-switcher"
             value={selectedTurfForOwner}
             onChange={(e) => {
               setSelectedTurfForOwner(e.target.value);
@@ -268,19 +267,21 @@ export const OwnerDashboard: React.FC = () => {
             </p>
           </div>
 
-          {/* Quick Demo Token Chips for instant testing */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] font-semibold text-paynes dark:text-champagne/60">Quick Test:</span>
-            {bookings.slice(0, 3).map((b) => (
-              <button
-                key={b.id}
-                onClick={() => handleQuickTokenSelect(b.tokenId)}
-                className="px-3 py-1 rounded-full bg-champagne/35 hover:bg-champagne dark:bg-brunswick-800 text-xs font-mono font-bold text-brunswick dark:text-champagne border border-brunswick/15 dark:border-champagne/20 transition"
-              >
-                {b.tokenId}
-              </button>
-            ))}
-          </div>
+          {/* Quick Demo Token Chips for instant testing (scoped to selected turf) */}
+          {(todayBookings.length > 0 ? todayBookings : bookings).length > 0 && (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[11px] font-semibold text-paynes dark:text-champagne/60">Quick Test:</span>
+              {(todayBookings.length > 0 ? todayBookings : bookings).slice(0, 3).map((b) => (
+                <button
+                  key={b.id}
+                  onClick={() => handleQuickTokenSelect(b.tokenId)}
+                  className="px-3 py-1 rounded-full bg-champagne/35 hover:bg-champagne dark:bg-brunswick-800 text-xs font-mono font-bold text-brunswick dark:text-champagne border border-brunswick/15 dark:border-champagne/20 transition"
+                >
+                  {b.tokenId}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Input Bar */}
@@ -443,16 +444,18 @@ export const OwnerDashboard: React.FC = () => {
 
           {/* Filter Pills */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 w-full md:w-auto scrollbar-none">
-            {[
-              { id: 'all', label: 'All Slots' },
-              { id: 'token_active', label: 'Token Paid' },
-              { id: 'checked_in', label: 'Checked In' },
-              { id: 'booked_offline', label: 'Offline Blocked' },
-              { id: 'available', label: 'Open Available' },
-            ].map((f) => (
+            {(
+              [
+                { id: 'all', label: 'All Slots' },
+                { id: 'token_active', label: 'Token Paid' },
+                { id: 'checked_in', label: 'Checked In' },
+                { id: 'booked_offline', label: 'Offline Blocked' },
+                { id: 'available', label: 'Open Available' },
+              ] as const
+            ).map((f) => (
               <button
                 key={f.id}
-                onClick={() => setSlotStatusFilter(f.id as any)}
+                onClick={() => setSlotStatusFilter(f.id)}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition ${
                   slotStatusFilter === f.id
                     ? 'bg-brunswick text-champagne dark:bg-champagne dark:text-brunswick shadow-sm font-bold'

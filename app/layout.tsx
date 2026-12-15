@@ -24,7 +24,12 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="min-h-screen bg-slate-50 dark:bg-[#121417] text-slate-900 dark:text-slate-100 antialiased selection:bg-turf selection:text-white transition-colors duration-200">
+      <body className="min-h-screen bg-cream dark:bg-brunswick-950 text-brunswick dark:text-champagne antialiased selection:bg-moss selection:text-white transition-colors duration-200">
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem('turf_theme_v1')==='dark'){document.documentElement.classList.add('dark')}}catch(e){}`,
+          }}
+        />
         <TurfProvider>{children}</TurfProvider>
       </body>
     </html>

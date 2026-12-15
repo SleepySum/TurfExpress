@@ -4,7 +4,7 @@ import React from 'react';
 import { useTurf } from '@/context/TurfContext';
 import { SportType, FilterState } from '@/types/turf';
 import { getTodayDateString, getTomorrowDateString } from '@/data/mockTurfs';
-import { Search, MapPin, Calendar, Clock, SlidersHorizontal, Check } from 'lucide-react';
+import { Search, MapPin, Calendar, Clock, SlidersHorizontal } from 'lucide-react';
 
 export const QuickFilterBar: React.FC = () => {
   const { filterState, setFilterState } = useTurf();
@@ -93,11 +93,15 @@ export const QuickFilterBar: React.FC = () => {
         
         {/* Locality Selector */}
         <div className="relative">
-          <label className="text-[11px] font-semibold uppercase tracking-wider text-paynes dark:text-champagne/70 mb-1 flex items-center gap-1">
+          <label
+            htmlFor="filter-locality"
+            className="text-[11px] font-semibold uppercase tracking-wider text-paynes dark:text-champagne/70 mb-1 flex items-center gap-1"
+          >
             <MapPin className="w-3 h-3 text-moss" />
             <span>Locality / Area</span>
           </label>
           <select
+            id="filter-locality"
             value={filterState.locality === 'all' ? 'All Areas' : filterState.locality}
             onChange={(e) =>
               setFilterState((prev) => ({
@@ -147,11 +151,15 @@ export const QuickFilterBar: React.FC = () => {
 
         {/* Time Bucket Selector */}
         <div>
-          <label className="text-[11px] font-semibold uppercase tracking-wider text-paynes dark:text-champagne/70 mb-1 flex items-center gap-1">
+          <label
+            htmlFor="filter-time-window"
+            className="text-[11px] font-semibold uppercase tracking-wider text-paynes dark:text-champagne/70 mb-1 flex items-center gap-1"
+          >
             <Clock className="w-3 h-3 text-moss" />
             <span>Time Window</span>
           </label>
           <select
+            id="filter-time-window"
             value={filterState.timeBucket}
             onChange={(e) =>
               setFilterState((prev) => ({
@@ -171,11 +179,15 @@ export const QuickFilterBar: React.FC = () => {
 
         {/* Sort Order Selector */}
         <div>
-          <label className="text-[11px] font-semibold uppercase tracking-wider text-paynes dark:text-champagne/70 mb-1 flex items-center gap-1">
+          <label
+            htmlFor="filter-sort-by"
+            className="text-[11px] font-semibold uppercase tracking-wider text-paynes dark:text-champagne/70 mb-1 flex items-center gap-1"
+          >
             <SlidersHorizontal className="w-3 h-3 text-moss" />
             <span>Sort By</span>
           </label>
           <select
+            id="filter-sort-by"
             value={filterState.sortBy}
             onChange={(e) =>
               setFilterState((prev) => ({
