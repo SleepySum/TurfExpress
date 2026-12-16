@@ -1,19 +1,22 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useTurf } from '@/context/TurfContext';
 import { TimeSlot, Turf } from '@/types/turf';
 import confetti from 'canvas-confetti';
 import {
   X,
   ShieldCheck,
-  Zap,
+  ShieldAlert,
+  UserCheck,
+  Sparkles,
   Clock,
   MapPin,
   Calendar,
   AlertCircle,
   Lock,
   Hourglass,
+  CheckCircle2,
 } from 'lucide-react';
 
 export const PreBookingModal: React.FC = () => {
@@ -44,7 +47,13 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
   turf,
   closeBookingModal,
 }) => {
-  const { createBooking, slots } = useTurf();
+  const {
+    createBooking,
+    slots,
+    getPlayerTrust,
+    hasActiveBookingForIdentity,
+    getRecentTurfBookingsCount,
+  } = useTurf();
 
   const [selectedHours, setSelectedHours] = useState<number>(1);
   const [playerName, setPlayerName] = useState('');
@@ -52,22 +61,18 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
   const [playerEmail, setPlayerEmail] = useState('');
   const [teamSize, setTeamSize] = useState<number>(10);
   const [specialNotes, setSpecialNotes] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'GPay' | 'PhonePe' | 'Card'>('UPI');
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const paymentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [approvalNotice, setApprovalNotice] = useState('');
 
   const handleClose = useCallback(() => {
-    if (paymentTimerRef.current) {
-      clearTimeout(paymentTimerRef.current);
-      paymentTimerRef.current = null;
-    }
     setIsProcessing(false);
     setErrorMsg('');
+    setApprovalNotice('');
     closeBookingModal();
   }, [closeBookingModal]);
 
-  // Clear pending payment timer on unmount and support Escape key dismissal
+  // Support Escape key dismissal
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -77,12 +82,36 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      if (paymentTimerRef.current) {
-        clearTimeout(paymentTimerRef.current);
-        paymentTimerRef.current = null;
-      }
     };
   }, [handleClose]);
+
+  const phoneDigits = playerPhone.replace(/\D/g, '');
+  const normalizedPhone =
+    phoneDigits.length === 12 && phoneDigits.startsWith('91')
+      ? phoneDigits.slice(2)
+      : phoneDigits.slice(0, 10);
+  const hasValid10DigitPhone = /^\d{10}$/.test(normalizedPhone);
+
+  const playerTrustRecord = useMemo(
+    () => getPlayerTrust(normalizedPhone),
+    [getPlayerTrust, normalizedPhone]
+  );
+
+  const identityCheck = useMemo(
+    () => hasActiveBookingForIdentity(hasValid10DigitPhone ? normalizedPhone : ''),
+    [hasActiveBookingForIdentity, hasValid10DigitPhone, normalizedPhone]
+  );
+
+  const recentTurfBookings = useMemo(
+    () => getRecentTurfBookingsCount(turf.id),
+    [getRecentTurfBookingsCount, turf.id]
+  );
+
+  const isBannedByStrikes =
+    hasValid10DigitPhone && (playerTrustRecord.isBanned || playerTrustRecord.noShowStrikes >= 2);
+  const isVerifiedRegular = hasValid10DigitPhone && playerTrustRecord.completedCheckIns >= 1;
+  const isRookie = !isVerifiedRegular;
+  const isVelocityTriggered = recentTurfBookings >= 3;
 
   // Find all slots for the selected turf, sport, and date sorted by time
   const sameCourtSlots = useMemo(() => {
@@ -183,15 +212,20 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
     return options;
   }, [selectedSlotForBooking, sameCourtSlots, startIndex]);
 
+  const effectiveSelectedHours = isRookie ? 1 : selectedHours;
   const currentOption =
-    durationOptions.find((o) => o.hours === selectedHours && o.available) || durationOptions[0];
+    durationOptions.find((o) => o.hours === effectiveSelectedHours && o.available) || durationOptions[0];
   const currentSlots = currentOption.slots;
   const currentPrice = currentOption.totalPrice;
-  const currentDeposit = currentOption.tokenDeposit;
-  const currentBalance = currentOption.balanceDue;
   const currentDisplayTime = currentOption.displayTime;
 
-  const handlePayAndLock = async (e: React.FormEvent) => {
+  const touchesPrimeEvening = currentSlots.some(
+    (s) => s.startTime >= '18:00' && s.startTime <= '23:00'
+  );
+  const requiresOwnerApproval =
+    isVelocityTriggered || (hasValid10DigitPhone && isRookie && touchesPrimeEvening);
+
+  const handleConfirmHold = (e: React.FormEvent) => {
     e.preventDefault();
     if (isProcessing) return;
 
@@ -201,12 +235,7 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
       return;
     }
 
-    const digitsOnly = playerPhone.replace(/\D/g, '');
-    const normalizedPhone =
-      digitsOnly.length === 12 && digitsOnly.startsWith('91')
-        ? digitsOnly.slice(2)
-        : digitsOnly;
-    if (!/^\d{10}$/.test(normalizedPhone)) {
+    if (!hasValid10DigitPhone) {
       setErrorMsg('Please enter a valid 10-digit mobile number');
       return;
     }
@@ -216,48 +245,58 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
       return;
     }
 
+    if (isBannedByStrikes) {
+      setErrorMsg(
+        `Account restricted due to ${playerTrustRecord.noShowStrikes} unconfirmed no-shows. Please book in person at ${turf.name}.`
+      );
+      return;
+    }
+
+    if (identityCheck.blocked) {
+      setErrorMsg(identityCheck.reason || 'Only 1 active booking pass is allowed per phone or device.');
+      return;
+    }
+
     setErrorMsg('');
+    setApprovalNotice('');
     setIsProcessing(true);
 
     const additionalSlotIds = currentSlots.slice(1).map((s) => s.id);
 
-    // Simulate fast 1.4s UPI bank verification and token generation
-    paymentTimerRef.current = setTimeout(() => {
-      paymentTimerRef.current = null;
-      try {
-        createBooking({
-          slotId: selectedSlotForBooking.id,
-          additionalSlotIds,
-          durationHours: currentOption.hours,
-          playerName: trimmedName,
-          playerPhone: normalizedPhone,
-          playerEmail: playerEmail.trim(),
-          teamSize,
-          specialNotes: specialNotes.trim(),
-          paymentMethod,
-        });
+    try {
+      const created = createBooking({
+        slotId: selectedSlotForBooking.id,
+        additionalSlotIds,
+        durationHours: currentOption.hours,
+        playerName: trimmedName,
+        playerPhone: normalizedPhone,
+        playerEmail: playerEmail.trim(),
+        teamSize,
+        specialNotes: specialNotes.trim(),
+        paymentMethod: 'Pay at Venue',
+      });
 
-        // Clear customer inputs after successful booking
-        setPlayerName('');
-        setPlayerPhone('');
-        setPlayerEmail('');
-        setSpecialNotes('');
-        setTeamSize(10);
-
-        // Fire celebratory confetti!
+      if (created.status === 'pending_approval') {
+        setApprovalNotice('Request Sent — Awaiting Turf Owner Call/Approval');
+      } else {
         confetti({
-          particleCount: 120,
+          particleCount: 110,
           spread: 75,
           origin: { y: 0.6 },
           colors: ['#1B4436', '#88A33B', '#F9E4C5', '#DDAD8A'],
         });
-
-        setIsProcessing(false);
-      } catch (err: unknown) {
-        setIsProcessing(false);
-        setErrorMsg(err instanceof Error ? err.message : 'Booking failed. Please try another slot.');
       }
-    }, 1400);
+
+      setPlayerName('');
+      setPlayerPhone('');
+      setPlayerEmail('');
+      setSpecialNotes('');
+      setTeamSize(10);
+      setIsProcessing(false);
+    } catch (err: unknown) {
+      setIsProcessing(false);
+      setErrorMsg(err instanceof Error ? err.message : 'Booking failed. Please try another slot.');
+    }
   };
 
   return (
@@ -275,11 +314,11 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-moss animate-pulse" />
               <span className="text-[11px] font-bold text-moss uppercase tracking-widest">
-                Lock Slot via Token Model
+                Zero-Gateway • Pay at Venue
               </span>
             </div>
             <h2 className="text-xl font-black text-brunswick dark:text-champagne tracking-tight mt-0.5">
-              Instant Pre-Booking Drawer
+              Instant Court Hold Drawer
             </h2>
           </div>
           <button
@@ -339,31 +378,35 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {durationOptions.map((opt) => {
-                const isSelected = selectedHours === opt.hours && opt.available;
+                const blockedForRookie = isRookie && opt.hours > 1;
+                const canSelect = opt.available && !blockedForRookie;
+                const isSelected = effectiveSelectedHours === opt.hours && canSelect;
                 return (
                   <button
                     key={opt.hours}
                     type="button"
-                    disabled={!opt.available}
+                    disabled={!canSelect}
                     onClick={() => setSelectedHours(opt.hours)}
                     className={`p-3 rounded-2xl border text-left transition relative flex flex-col justify-between ${
                       isSelected
                         ? 'border-2 border-brunswick dark:border-champagne bg-brunswick text-champagne dark:bg-champagne dark:text-brunswick shadow-md ring-1 ring-brunswick/20'
-                        : opt.available
+                        : canSelect
                         ? 'border-brunswick/15 dark:border-champagne/15 bg-white dark:bg-brunswick-900/60 text-brunswick dark:text-champagne hover:border-moss hover:bg-champagne/20'
-                        : 'border-brunswick/10 dark:border-champagne/10 bg-champagne/10 dark:bg-brunswick-950/40 opacity-40 cursor-not-allowed'
+                        : 'border-brunswick/10 dark:border-champagne/10 bg-champagne/10 dark:bg-brunswick-950/40 opacity-45 cursor-not-allowed'
                     }`}
                   >
                     <div className="flex items-center justify-between w-full">
                       <span className="text-xs font-black">
                         {opt.hours} {opt.hours === 1 ? 'Hour' : 'Hours'}
                       </span>
-                      {opt.available ? (
+                      {canSelect ? (
                         isSelected ? (
                           <span className="w-2 h-2 rounded-full bg-moss" />
                         ) : (
                           <span className="text-[9px] font-bold text-moss">Open</span>
                         )
+                      ) : blockedForRookie ? (
+                        <Lock className="w-3 h-3 text-amber-500" />
                       ) : (
                         <span className="text-[9px] font-medium text-paynes line-through">Busy</span>
                       )}
@@ -373,12 +416,21 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
                         isSelected ? 'opacity-90' : 'text-paynes dark:text-champagne/60'
                       }`}
                     >
-                      {opt.available ? `₹${opt.tokenDeposit} token` : 'Unavailable'}
+                      {blockedForRookie
+                        ? 'Regulars Only'
+                        : opt.available
+                        ? `₹${opt.totalPrice} at venue`
+                        : 'Unavailable'}
                     </span>
                   </button>
                 );
               })}
             </div>
+            {isRookie && (
+              <p className="text-[11px] text-amber-700 dark:text-amber-300 font-medium">
+                *First-Time Players are capped at 1 hour max. Enter a verified regular phone (1+ check-ins) to unlock 2–4 hour sessions.
+              </p>
+            )}
             {durationOptions.some((o) => !o.available) && (
               <p className="text-[10px] text-paynes dark:text-champagne/60 italic">
                 *Subsequent hours marked &ldquo;Busy&rdquo; are already booked by other players.
@@ -386,7 +438,7 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
             )}
           </div>
 
-          {/* Transparent Pre-Booking Token Price Breakdown */}
+          {/* Transparent Zero-Gateway Price Breakdown */}
           <div className="rounded-2xl border-2 border-moss/40 dark:border-moss/40 bg-champagne/35 dark:bg-brunswick-900/80 p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between text-xs text-paynes dark:text-champagne/70">
               <span>Total Standard Turf Fee ({currentOption.hours} {currentOption.hours === 1 ? 'hr' : 'hrs'})</span>
@@ -399,31 +451,116 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
               <div className="flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-moss" />
                 <span className="font-black text-brunswick dark:text-champagne">
-                  Pay Now (Pre-Booking Token Deposit):
+                  Pay Online Today:
                 </span>
               </div>
-              <span className="font-black text-xl text-moss dark:text-moss-300">
-                ₹{currentDeposit}
+              <span className="font-black text-lg text-moss dark:text-moss-300">
+                ₹0 due now
               </span>
             </div>
 
             <div className="flex items-center justify-between text-xs text-paynes dark:text-champagne/70">
               <span className="flex items-center gap-1">
                 <ShieldCheck className="w-4 h-4 text-moss" />
-                <span>Pay at Venue (In-Person upon arrival):</span>
+                <span>Full Amount Payable at Venue (On arrival):</span>
               </span>
               <span className="font-bold text-brunswick dark:text-champagne text-sm">
-                ₹{currentBalance}
+                ₹{currentPrice}
               </span>
             </div>
             
             <p className="text-[11px] text-paynes dark:text-champagne/60 leading-tight">
-              *The ₹{currentDeposit} token locks the court exclusively in your name for the full {currentOption.hours}-hour match ({currentDisplayTime}). Show your digital token pass at the turf reception to settle the remaining ₹{currentBalance} in cash or UPI.
+              ₹0 due now — Full amount payable at venue in Cash or UPI. You must confirm your attendance in My Passes at least 90 minutes before kickoff, or the hold auto-releases.
             </p>
           </div>
 
           {/* Form */}
-          <form onSubmit={handlePayAndLock} className="space-y-4">
+          <form onSubmit={handleConfirmHold} className="space-y-4">
+            {/* Dynamic Player Trust Badge & Anti-Abuse Alerts */}
+            <div className="space-y-2">
+              {hasValid10DigitPhone ? (
+                isBannedByStrikes ? (
+                  <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700 text-xs text-rose-800 dark:text-rose-200 flex items-start gap-2.5">
+                    <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+                    <div>
+                      <span className="font-black block">
+                        Restricted: {playerTrustRecord.noShowStrikes} No-Show Strikes
+                      </span>
+                      <span className="text-[11px] opacity-90">
+                        Online holds are disabled for this number. Please book in person at the venue.
+                      </span>
+                    </div>
+                  </div>
+                ) : isVerifiedRegular ? (
+                  <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700 text-xs text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <div>
+                        <span className="font-black">Verified Regular: Up to 4 hrs</span>
+                        <span className="text-[11px] block opacity-80">
+                          {playerTrustRecord.completedCheckIns} completed check-in{playerTrustRecord.completedCheckIns > 1 ? 's' : ''} • Instant pass enabled
+                        </span>
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
+                      TRUSTED
+                    </span>
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/70 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <div>
+                        <span className="font-black">First-Time Player: 1 hr max</span>
+                        <span className="text-[11px] block opacity-85">
+                          {touchesPrimeEvening
+                            ? 'Prime hours (6–11 PM) require turf owner approval.'
+                            : 'Complete 1 venue check-in to unlock 4-hour sessions.'}
+                        </span>
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
+                      ROOKIE
+                    </span>
+                  </div>
+                )
+              ) : (
+                <div className="p-2.5 rounded-2xl bg-champagne/40 dark:bg-brunswick-900/50 border border-brunswick/10 dark:border-champagne/10 text-[11px] text-paynes dark:text-champagne/70 flex items-center gap-2">
+                  <ShieldCheck className="w-3.5 h-3.5 text-moss shrink-0" />
+                  <span>Enter your 10-digit mobile number to check Trust Tier (First-Time Player vs Verified Regular).</span>
+                </div>
+              )}
+
+              {identityCheck.blocked && !isBannedByStrikes && (
+                <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold block">1 Active Pass Limit Reached</span>
+                    <span className="text-[11px]">{identityCheck.reason}</span>
+                  </div>
+                </div>
+              )}
+
+              {isVelocityTriggered && !isBannedByStrikes && !identityCheck.blocked && (
+                <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                  <div>
+                    <span className="font-bold block">Velocity Circuit Breaker Active ({recentTurfBookings} recent bookings)</span>
+                    <span className="text-[11px]">
+                      Due to rapid demand on this turf, your request will be routed for turf owner approval instead of instant hold.
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {approvalNotice && (
+              <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-amber-600" />
+                <span className="font-bold">{approvalNotice}</span>
+              </div>
+            )}
+
             {errorMsg && (
               <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -531,60 +668,39 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
               />
             </div>
 
-            {/* Fast 1-Click UPI Selector */}
-            <div className="space-y-2 pt-1">
-              <label className="text-[11px] font-bold text-paynes dark:text-champagne/70 uppercase tracking-wider block">
-                Select Fast Checkout Mode:
-              </label>
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    { id: 'UPI', label: 'Instant UPI QR', badge: 'Fastest' },
-                    { id: 'GPay', label: 'Google Pay', badge: '1-Click' },
-                    { id: 'PhonePe', label: 'PhonePe', badge: 'Popular' },
-                  ] as const
-                ).map((pm) => (
-                  <button
-                    type="button"
-                    key={pm.id}
-                    onClick={() => setPaymentMethod(pm.id)}
-                    className={`p-2.5 rounded-2xl border text-center transition ${
-                      paymentMethod === pm.id
-                        ? 'border-2 border-moss bg-champagne/60 dark:bg-brunswick-800 text-brunswick dark:text-champagne font-black shadow-xs ring-1 ring-moss/30'
-                        : 'border border-brunswick/15 dark:border-champagne/15 bg-white dark:bg-brunswick-900/40 text-paynes dark:text-champagne/70 hover:border-moss/40'
-                    }`}
-                  >
-                    <span className="text-xs font-bold block">{pm.label}</span>
-                    <span className="text-[9px] text-moss font-bold block mt-0.5">
-                      {pm.badge}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {/* Submit Action Button */}
             <div className="pt-3">
               <button
                 type="submit"
-                disabled={isProcessing}
-                className="w-full py-4 px-6 rounded-full bg-brunswick hover:bg-brunswick-800 text-champagne dark:bg-champagne dark:text-brunswick dark:hover:bg-champagne/90 font-black text-sm sm:text-base transition-all duration-200 shadow-xl flex items-center justify-center gap-2 group active:scale-95 disabled:opacity-60"
+                disabled={isProcessing || isBannedByStrikes || identityCheck.blocked}
+                className="w-full py-4 px-6 rounded-full bg-brunswick hover:bg-brunswick-800 text-champagne dark:bg-champagne dark:text-brunswick dark:hover:bg-champagne/90 font-black text-sm sm:text-base transition-all duration-200 shadow-xl flex items-center justify-center gap-2 group active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isProcessing ? (
                   <>
                     <div className="w-4 h-4 border-2 border-champagne/30 border-t-champagne dark:border-brunswick/30 dark:border-t-brunswick rounded-full animate-spin" />
-                    <span>Processing ₹{currentDeposit} Deposit & Locking {currentOption.hours} Hours...</span>
+                    <span>Submitting Reservation Request...</span>
+                  </>
+                ) : requiresOwnerApproval ? (
+                  <>
+                    <Clock className="w-4 h-4 text-amber-400" />
+                    <span>Request {currentOption.hours} Hr Slot (Owner Approval)</span>
                   </>
                 ) : (
                   <>
-                    <Zap className="w-4 h-4 text-moss fill-current" />
-                    <span>Pay ₹{currentDeposit} Token & Lock {currentOption.hours} {currentOption.hours === 1 ? 'Hour' : 'Hours'} Pass</span>
+                    <ShieldCheck className="w-4 h-4 text-moss" />
+                    <span>
+                      Hold {currentOption.hours} {currentOption.hours === 1 ? 'Hour' : 'Hours'} Free (₹{currentPrice} at Venue)
+                    </span>
                   </>
                 )}
               </button>
               <p className="text-[11px] text-paynes dark:text-champagne/60 text-center mt-2.5 flex items-center justify-center gap-1.5 font-medium">
                 <Lock className="w-3.5 h-3.5 text-moss shrink-0" />
-                <span>100% Slot Lock Guarantee • Instant 6-character digital pass generated</span>
+                <span>
+                  {requiresOwnerApproval
+                    ? 'Request Sent — Awaiting Turf Owner Call/Approval before pass activation'
+                    : '₹0 due now • 90-minute pre-match confirmation required to prevent auto-release'}
+                </span>
               </p>
             </div>
           </form>

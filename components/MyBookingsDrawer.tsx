@@ -1,11 +1,51 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTurf } from '@/context/TurfContext';
-import { X, Ticket, Calendar, Clock, MapPin, CheckCircle2 } from 'lucide-react';
+import { TimeSlot } from '@/types/turf';
+import {
+  X,
+  Ticket,
+  Calendar,
+  Clock,
+  MapPin,
+  CheckCircle2,
+  AlertTriangle,
+  XCircle,
+  Hourglass,
+} from 'lucide-react';
+
+function getConfirmationCountdown(slot: TimeSlot | undefined, nowMs: number): string {
+  if (!slot) return 'Confirm 90m before kickoff';
+  const [y, m, d] = slot.date.split('-').map(Number);
+  const [hh, mm] = slot.startTime.split(':').map(Number);
+  const startMs = new Date(y, (m || 1) - 1, d || 1, hh || 0, mm || 0, 0, 0).getTime();
+  const deadlineMs = startMs - 90 * 60 * 1000;
+  const diffMs = deadlineMs - nowMs;
+
+  if (diffMs <= 0) {
+    return 'Deadline reached — Confirm now before auto-release!';
+  }
+  const totalMins = Math.floor(diffMs / 60000);
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  return hrs > 0
+    ? `Confirm within ${hrs}h ${mins}m (90m pre-kickoff rule)`
+    : `Confirm within ${mins}m (90m pre-kickoff rule)`;
+}
 
 export const MyBookingsDrawer: React.FC = () => {
-  const { isMyBookingsOpen, setIsMyBookingsOpen, bookings, openPassModal } = useTurf();
+  const {
+    isMyBookingsOpen,
+    setIsMyBookingsOpen,
+    bookings,
+    slots,
+    openPassModal,
+    confirmAttendance,
+    cancelBooking,
+  } = useTurf();
+
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
     if (!isMyBookingsOpen) return;
@@ -13,10 +53,20 @@ export const MyBookingsDrawer: React.FC = () => {
       if (e.key === 'Escape') setIsMyBookingsOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+
+    const immediateTimer = setTimeout(() => setNowMs(Date.now()), 0);
+    const interval = setInterval(() => setNowMs(Date.now()), 30000);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      clearTimeout(immediateTimer);
+      clearInterval(interval);
+    };
   }, [isMyBookingsOpen, setIsMyBookingsOpen]);
 
   if (!isMyBookingsOpen) return null;
+
+  const slotMap = new Map(slots.map((s) => [s.id, s]));
 
   return (
     <div
@@ -62,12 +112,20 @@ export const MyBookingsDrawer: React.FC = () => {
                 No Active Passes Yet
               </h4>
               <p className="text-xs text-paynes dark:text-champagne/60 max-w-xs mx-auto">
-                Lock your first court with a ₹150 pre-booking deposit to generate your digital boarding pass.
+                Hold your first court for ₹0 upfront and settle the full fee at the venue reception.
               </p>
             </div>
           ) : (
             bookings.map((booking) => {
               const isCheckedIn = booking.status === 'checked_in';
+              const isConfirmed = booking.status === 'confirmed';
+              const isSoftHold = booking.status === 'soft_hold';
+              const isPendingApproval = booking.status === 'pending_approval';
+              const isNoShow = booking.status === 'no_show';
+              const isCancelled = booking.status === 'cancelled';
+              const canCancel = isSoftHold || isConfirmed || isPendingApproval;
+              const matchedSlot = slotMap.get(booking.slotId);
+              const countdownText = isSoftHold ? getConfirmationCountdown(matchedSlot, nowMs) : '';
 
               return (
                 <div
@@ -78,7 +136,7 @@ export const MyBookingsDrawer: React.FC = () => {
                   }}
                   className="p-4 rounded-2xl border border-brunswick/15 dark:border-champagne/15 bg-white dark:bg-brunswick-900/60 hover:border-moss transition cursor-pointer space-y-3 group shadow-xs"
                 >
-                  <div className="flex items-start justify-between">
+                  <div className="flex items-start justify-between gap-2">
                     <div>
                       <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-brunswick text-champagne dark:bg-champagne dark:text-brunswick">
                         {booking.tokenId}
@@ -93,16 +151,49 @@ export const MyBookingsDrawer: React.FC = () => {
                     </div>
 
                     {isCheckedIn ? (
-                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-moss/20 text-moss-800 dark:bg-moss/30 dark:text-moss-300 flex items-center gap-1 border border-moss/30">
+                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-moss/20 text-moss-800 dark:bg-moss/30 dark:text-moss-300 flex items-center gap-1 border border-moss/30 shrink-0">
                         <CheckCircle2 className="w-3 h-3" />
                         <span>Checked-In</span>
                       </span>
-                    ) : (
-                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-champagne/60 dark:bg-brunswick-950 text-brunswick dark:text-champagne border border-brunswick/20 dark:border-champagne/20">
-                        Active Token
+                    ) : isConfirmed ? (
+                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 flex items-center gap-1 border border-emerald-400/30 shrink-0">
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>Confirmed</span>
                       </span>
-                    )}
+                    ) : isSoftHold ? (
+                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-400/40 shrink-0">
+                        Soft Hold
+                      </span>
+                    ) : isPendingApproval ? (
+                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 flex items-center gap-1 border border-sky-400/40 shrink-0">
+                        <Hourglass className="w-3 h-3" />
+                        <span>Pending Approval</span>
+                      </span>
+                    ) : isNoShow ? (
+                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 flex items-center gap-1 border border-rose-400/40 shrink-0">
+                        <AlertTriangle className="w-3 h-3" />
+                        <span>No-Show Strike</span>
+                      </span>
+                    ) : isCancelled ? (
+                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center gap-1 border border-slate-300/40 shrink-0">
+                        <XCircle className="w-3 h-3" />
+                        <span>Cancelled</span>
+                      </span>
+                    ) : null}
                   </div>
+
+                  {isSoftHold && (
+                    <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300/60 dark:border-amber-700/50 text-[11px] text-amber-900 dark:text-amber-200 flex items-center gap-1.5 font-semibold">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <span>{countdownText}</span>
+                    </div>
+                  )}
+
+                  {isPendingApproval && booking.flaggedReason && (
+                    <div className="p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-300/60 dark:border-sky-700/50 text-[11px] text-sky-900 dark:text-sky-200 font-medium">
+                      {booking.flaggedReason}
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-between text-xs pt-2 border-t border-brunswick/10 dark:border-champagne/10">
                     <div className="flex items-center gap-3 text-paynes dark:text-champagne/70">
@@ -117,9 +208,35 @@ export const MyBookingsDrawer: React.FC = () => {
                     </div>
 
                     <span className="font-bold text-brunswick dark:text-champagne">
-                      {isCheckedIn ? '₹0 Due' : `₹${booking.balanceDue} due`}
+                      {isCheckedIn ? '₹0 Due' : `₹${booking.balanceDue} at venue`}
                     </span>
                   </div>
+
+                  {(isSoftHold || canCancel) && (
+                    <div
+                      className="flex flex-wrap items-center gap-2 pt-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {isSoftHold && (
+                        <button
+                          type="button"
+                          onClick={() => confirmAttendance(booking.id)}
+                          className="flex-1 py-2 px-3 rounded-full bg-moss hover:bg-moss/90 text-white text-xs font-extrabold transition shadow-xs"
+                        >
+                          Confirm I&apos;m Coming
+                        </button>
+                      )}
+                      {canCancel && (
+                        <button
+                          type="button"
+                          onClick={() => cancelBooking(booking.id)}
+                          className="py-2 px-3.5 rounded-full border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold transition"
+                        >
+                          Cancel Pass
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-end text-[11px] font-semibold text-moss group-hover:translate-x-1 transition-transform">
                     <span>View Pass & QR Code →</span>
@@ -133,7 +250,7 @@ export const MyBookingsDrawer: React.FC = () => {
         {/* Drawer Footer */}
         <div className="p-5 border-t border-brunswick/10 dark:border-champagne/10 bg-champagne/20 dark:bg-brunswick-900/40">
           <p className="text-[11px] text-paynes dark:text-champagne/60 text-center">
-            Present your 6-character token or QR code at venue reception to check in.
+            Cancel anytime before kickoff with zero penalty strikes. Unconfirmed holds auto-release 90m prior.
           </p>
         </div>
 

@@ -1,6 +1,12 @@
 export type SportType = 'football' | 'box_cricket' | 'padel_tennis' | 'pickleball';
 
-export type SlotStatus = 'available' | 'booked_token' | 'booked_offline' | 'completed';
+export type SlotStatus = 'available' | 'soft_hold' | 'booked_token' | 'booked_offline' | 'completed';
+
+export interface StandbyEntry {
+  playerName: string;
+  phone: string;
+  joinedAt: string;
+}
 
 export interface TimeSlot {
   id: string;
@@ -13,11 +19,12 @@ export interface TimeSlot {
   timeCategory: 'morning' | 'afternoon' | 'evening' | 'latenight';
   courtName: string; // e.g. "Pitch 1 (FIFA Pro)"
   price: number; // e.g. 1200
-  tokenDeposit: number; // e.g. 150
-  balanceDue: number; // e.g. 1050
+  tokenDeposit: number; // legacy field retained as 0 for zero-gateway pricing
+  balanceDue: number; // full court fee payable at venue
   status: SlotStatus;
   bookingId?: string;
   blockedReason?: string; // e.g. "Phone booking from Vikram"
+  standbyQueue?: StandbyEntry[];
 }
 
 export interface TurfAmenity {
@@ -50,7 +57,20 @@ export interface Turf {
   zone?: string;
 }
 
-export type BookingStatus = 'token_active' | 'checked_in' | 'cancelled';
+export type BookingStatus =
+  | 'pending_approval'
+  | 'soft_hold'
+  | 'confirmed'
+  | 'checked_in'
+  | 'cancelled'
+  | 'no_show';
+
+export interface PlayerTrustRecord {
+  phone: string;
+  completedCheckIns: number;
+  noShowStrikes: number;
+  isBanned: boolean;
+}
 
 export interface Booking {
   id: string;
@@ -76,8 +96,11 @@ export interface Booking {
   balanceDue: number;
   status: BookingStatus;
   createdAt: string;
+  confirmedAt?: string;
   checkedInAt?: string;
-  paymentMethod: 'UPI' | 'GPay' | 'PhonePe' | 'Card';
+  deviceId?: string;
+  flaggedReason?: string;
+  paymentMethod: 'Pay at Venue' | 'UPI' | 'GPay' | 'PhonePe' | 'Card';
   paymentTxnId: string;
 }
 
@@ -92,6 +115,7 @@ export interface FilterState {
 
 export interface OwnerKPIs {
   confirmedBookingsCount: number;
+  pendingApprovalsCount: number;
   totalDepositsCollected: number;
   pendingVenueBalance: number;
   remainingOpenSlots: number;

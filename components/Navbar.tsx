@@ -18,7 +18,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onScrollToTurfs }) => {
     resetDemoData,
   } = useTurf();
 
-  const activePassesCount = bookings.filter((b) => b.status === 'token_active').length;
+  const activePassesCount = bookings.filter(
+    (b) => b.status === 'soft_hold' || b.status === 'confirmed' || b.status === 'pending_approval'
+  ).length;
 
   return (
     <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-cream/80 dark:bg-brunswick-950/85 border-b border-brunswick/15 dark:border-champagne/15 transition-colors">

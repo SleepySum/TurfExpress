@@ -22,7 +22,7 @@ export const OwnerPortalNav: React.FC = () => {
   const activeTurf = turfs.find((t) => t.id === selectedTurfForOwner);
   const activeArrivals = bookings.filter(
     (b) =>
-      b.status === 'token_active' &&
+      (b.status === 'soft_hold' || b.status === 'confirmed' || b.status === 'pending_approval') &&
       (selectedTurfForOwner === 'all' || b.turfId === selectedTurfForOwner)
   ).length;
 

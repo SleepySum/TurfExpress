@@ -10,11 +10,14 @@ import {
   AlertCircle,
   Lock,
   Unlock,
-  CreditCard,
+  ShieldAlert,
   DollarSign,
   Calendar,
   QrCode,
   Check,
+  X,
+  UserX,
+  Users,
 } from 'lucide-react';
 import { getTodayDateString } from '@/data/mockTurfs';
 
@@ -27,8 +30,12 @@ export const OwnerDashboard: React.FC = () => {
     setSelectedTurfForOwner,
     authenticatedTurfId,
     ownerKPIs,
+    getPlayerTrust,
     verifyToken,
     checkInBooking,
+    approveBooking,
+    rejectBooking,
+    markNoShow,
     toggleSlotOfflineBlock,
     openPassModal,
   } = useTurf();
@@ -42,19 +49,30 @@ export const OwnerDashboard: React.FC = () => {
     type: 'success' | 'error' | 'info';
     message: string;
   } | null>(null);
-  const [slotStatusFilter, setSlotStatusFilter] = useState<'all' | 'token_active' | 'checked_in' | 'booked_offline' | 'available'>('all');
+  const [approvalFeedback, setApprovalFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [slotStatusFilter, setSlotStatusFilter] = useState<'all' | 'held' | 'checked_in' | 'booked_offline' | 'available'>('all');
 
   const currentTurf =
     selectedTurfForOwner === 'all'
       ? null
       : turfs.find((t) => t.id === selectedTurfForOwner) || turfs[0];
 
-  // Verified bookings for selected turf today
+  // Bookings for selected turf today
   const todayBookings = bookings.filter((b) => {
     if (b.date !== today) return false;
     if (selectedTurfForOwner !== 'all' && b.turfId !== selectedTurfForOwner) return false;
     return true;
   });
+
+  // Pending Approvals Queue across today & tomorrow for selected turf
+  const pendingApprovalBookings = bookings.filter(
+    (b) =>
+      b.status === 'pending_approval' &&
+      (selectedTurfForOwner === 'all' || b.turfId === selectedTurfForOwner)
+  );
 
   // Slots for selected turf today
   const todaySlots = slots.filter((s) => {
@@ -120,12 +138,39 @@ export const OwnerDashboard: React.FC = () => {
     }
   };
 
+  const handleApproveBooking = (bookingId: string) => {
+    const res = approveBooking(bookingId);
+    setApprovalFeedback({
+      type: res.success ? 'success' : 'error',
+      message: res.message,
+    });
+  };
+
+  const handleRejectBooking = (bookingId: string) => {
+    const res = rejectBooking(bookingId);
+    setApprovalFeedback({
+      type: res.success ? 'success' : 'error',
+      message: res.message,
+    });
+  };
+
+  const handleMarkNoShow = (bookingId: string) => {
+    const res = markNoShow(bookingId);
+    setVerificationFeedback({
+      type: res.success ? 'info' : 'error',
+      message: res.message,
+    });
+    if (verificationResult?.id === bookingId) {
+      setVerificationResult(null);
+    }
+  };
+
   // Filtered slots list for the table/list
   const displayedSlots = todaySlots.filter((slot) => {
     if (slotStatusFilter === 'all') return true;
     if (slotStatusFilter === 'available') return slot.status === 'available';
     if (slotStatusFilter === 'booked_offline') return slot.status === 'booked_offline';
-    if (slotStatusFilter === 'token_active') return slot.status === 'booked_token';
+    if (slotStatusFilter === 'held') return slot.status === 'soft_hold' || slot.status === 'booked_token';
     if (slotStatusFilter === 'checked_in') return slot.status === 'completed';
     return true;
   });
@@ -207,22 +252,22 @@ export const OwnerDashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Card 2: Pre-Booking Deposits Collected */}
+        {/* Card 2: Pending Approvals Queue */}
         <div className="p-6 rounded-[28px] bg-white dark:bg-brunswick-900/60 border border-brunswick/15 dark:border-champagne/15 shadow-subtle flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-paynes dark:text-champagne/70 uppercase tracking-wider">
-              Online Deposits
+              Pending Approvals
             </span>
-            <div className="w-10 h-10 rounded-2xl bg-moss/20 text-moss-700 dark:bg-moss/30 dark:text-moss-300 flex items-center justify-center shadow-xs">
-              <CreditCard className="w-4 h-4" />
+            <div className="w-10 h-10 rounded-2xl bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 flex items-center justify-center shadow-xs">
+              <ShieldAlert className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-4">
-            <span className="text-3xl font-black text-moss-700 dark:text-moss-400 tracking-tight">
-              ₹{ownerKPIs.totalDepositsCollected.toLocaleString()}
+            <span className="text-3xl font-black text-sky-700 dark:text-sky-300 tracking-tight">
+              {ownerKPIs.pendingApprovalsCount}
             </span>
             <span className="text-xs text-paynes dark:text-champagne/60 block mt-1">
-              Platform pre-booking lock fee
+              Rookie prime &amp; velocity holds
             </span>
           </div>
         </div>
@@ -269,6 +314,110 @@ export const OwnerDashboard: React.FC = () => {
 
       </div>
 
+      {/* 1.5 Pending Approvals Queue Card (Anti-Abuse Guardian) */}
+      <div className="p-6 sm:p-8 rounded-[32px] bg-white dark:bg-brunswick-900/60 border border-sky-300/60 dark:border-sky-700/40 shadow-subtle space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="w-5 h-5 text-sky-600 dark:text-sky-400" />
+              <h3 className="text-xl font-bold text-brunswick dark:text-champagne">
+                Pending Approvals Queue
+              </h3>
+              <span className="px-2.5 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300 text-xs font-extrabold">
+                {pendingApprovalBookings.length}
+              </span>
+            </div>
+            <p className="text-xs text-paynes dark:text-champagne/70 mt-0.5">
+              Requests flagged by Rookie Prime-Time (6 PM – 11 PM) or the 10-minute Velocity Circuit Breaker appear here for manual call &amp; verification.
+            </p>
+          </div>
+        </div>
+
+        {approvalFeedback && (
+          <div
+            className={`p-3.5 rounded-2xl text-xs flex items-center gap-2 ${
+              approvalFeedback.type === 'success'
+                ? 'bg-moss/15 text-moss-800 dark:text-moss-200 border border-moss/30'
+                : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span className="font-semibold">{approvalFeedback.message}</span>
+          </div>
+        )}
+
+        {pendingApprovalBookings.length === 0 ? (
+          <div className="p-5 rounded-2xl bg-champagne/20 dark:bg-brunswick-950/50 border border-brunswick/10 dark:border-champagne/10 text-xs text-paynes dark:text-champagne/60 text-center">
+            All clear! No flagged rookie prime-time or surge-breaker holds awaiting approval right now.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {pendingApprovalBookings.map((req) => {
+              const trust = getPlayerTrust(req.playerPhone);
+              return (
+                <div
+                  key={req.id}
+                  className="p-4 sm:p-5 rounded-2xl bg-champagne/25 dark:bg-brunswick-950/70 border border-sky-300/60 dark:border-sky-700/40 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-brunswick text-champagne dark:bg-champagne dark:text-brunswick">
+                          {req.tokenId}
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
+                          {trust.completedCheckIns === 0 ? 'First-Time Player' : `${trust.completedCheckIns} Check-ins`}
+                        </span>
+                      </div>
+                      <h4 className="font-black text-base text-brunswick dark:text-champagne mt-1.5">
+                        {req.playerName}
+                      </h4>
+                      <p className="text-xs text-paynes dark:text-champagne/70">
+                        {req.playerPhone} • ₹{req.totalAmount} at venue
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-xs text-brunswick dark:text-champagne/90 space-y-1">
+                    <p className="font-semibold">
+                      {req.turfName} • {req.courtName}
+                    </p>
+                    <p className="text-paynes dark:text-champagne/70">
+                      {req.date} • {req.timeSlotDisplay}
+                    </p>
+                  </div>
+
+                  {req.flaggedReason && (
+                    <div className="p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 text-[11px] font-medium text-sky-900 dark:text-sky-200">
+                      {req.flaggedReason}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleApproveBooking(req.id)}
+                      className="flex-1 py-2.5 px-3.5 rounded-full bg-moss hover:bg-moss-600 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Approve &amp; Issue {req.tokenId}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRejectBooking(req.id)}
+                      className="py-2.5 px-4 rounded-full border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-xs font-bold transition flex items-center gap-1"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Reject</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       {/* 2. Prominent Token Verification & Check-In Bar */}
       <div className="p-6 sm:p-8 rounded-[32px] bg-white dark:bg-brunswick-900/60 border border-brunswick/15 dark:border-champagne/15 shadow-float space-y-6">
         
@@ -277,11 +426,11 @@ export const OwnerDashboard: React.FC = () => {
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-moss" />
               <h3 className="text-xl font-bold text-brunswick dark:text-champagne">
-                Player Token Verification & Gate Check-In
+                Player Pass Verification &amp; Gate Check-In
               </h3>
             </div>
             <p className="text-xs text-paynes dark:text-champagne/70 mt-0.5">
-              Type or scan the player&apos;s 6-character token (e.g. <span className="font-mono font-bold text-moss">#TR-8492K</span>) to verify online deposit and collect venue balance.
+              Type or scan the player&apos;s 6-character pass ID (e.g. <span className="font-mono font-bold text-moss">#TR-8492K</span>) to collect the full venue court fee or mark no-show.
             </p>
           </div>
 
@@ -370,20 +519,36 @@ export const OwnerDashboard: React.FC = () => {
                 </p>
               </div>
 
-              {/* Action Button: Collect Balance */}
-              <div>
-                {verificationResult.status !== 'checked_in' ? (
+              {/* Action Buttons: Collect Balance or Mark No-Show */}
+              <div className="flex flex-wrap items-center gap-2">
+                {verificationResult.status === 'soft_hold' || verificationResult.status === 'confirmed' ? (
+                  <>
+                    <button
+                      onClick={() => handleMarkCheckedIn(verificationResult.tokenId)}
+                      className="px-5 py-3 rounded-full bg-moss hover:bg-moss-600 text-white font-black text-xs sm:text-sm transition shadow-lg flex items-center gap-2 active:scale-95"
+                    >
+                      <Check className="w-4 h-4 stroke-[2.5]" />
+                      <span>Collect ₹{verificationResult.balanceDue} &amp; Check-In</span>
+                    </button>
+                    <button
+                      onClick={() => handleMarkNoShow(verificationResult.id)}
+                      className="px-4 py-3 rounded-full border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-bold text-xs transition flex items-center gap-1.5"
+                    >
+                      <UserX className="w-4 h-4" />
+                      <span>Mark No-Show</span>
+                    </button>
+                  </>
+                ) : verificationResult.status === 'pending_approval' ? (
                   <button
-                    onClick={() => handleMarkCheckedIn(verificationResult.tokenId)}
-                    className="px-6 py-3.5 rounded-full bg-moss hover:bg-moss-600 text-white font-black text-sm transition shadow-lg flex items-center gap-2 active:scale-95"
+                    onClick={() => handleApproveBooking(verificationResult.id)}
+                    className="px-5 py-3 rounded-full bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs transition"
                   >
-                    <Check className="w-5 h-5 stroke-[2.5]" />
-                    <span>Collect ₹{verificationResult.balanceDue} Balance & Mark Checked-In</span>
+                    Approve Request First
                   </button>
                 ) : (
                   <div className="text-right">
-                    <span className="text-xs font-semibold text-moss dark:text-moss-300 block">
-                      Full Settlement Complete
+                    <span className="text-xs font-semibold text-moss dark:text-moss-300 block capitalize">
+                      Status: {verificationResult.status.replace('_', ' ')}
                     </span>
                     <button
                       onClick={() => openPassModal(verificationResult)}
@@ -416,12 +581,12 @@ export const OwnerDashboard: React.FC = () => {
 
               <div className="p-3 rounded-2xl bg-white dark:bg-brunswick-950/90 border border-brunswick/10 dark:border-champagne/10">
                 <span className="text-[10px] text-moss dark:text-moss-300 uppercase tracking-wider font-bold block">
-                  Online Token Deposit
+                  Booking Model
                 </span>
                 <span className="font-black text-base text-moss dark:text-moss-300 block mt-0.5">
-                  ₹{verificationResult.depositPaid} PAID
+                  ₹{verificationResult.depositPaid} Online
                 </span>
-                <span className="text-[10px] text-paynes dark:text-champagne/60 font-mono">{verificationResult.paymentTxnId}</span>
+                <span className="text-[10px] text-paynes dark:text-champagne/60 font-mono">{verificationResult.paymentMethod}</span>
               </div>
 
               <div className="p-3 rounded-2xl bg-white dark:bg-brunswick-950/90 border border-brunswick/10 dark:border-champagne/10">
@@ -465,7 +630,7 @@ export const OwnerDashboard: React.FC = () => {
             {(
               [
                 { id: 'all', label: 'All Slots' },
-                { id: 'token_active', label: 'Token Paid' },
+                { id: 'held', label: 'Held / Active' },
                 { id: 'checked_in', label: 'Checked In' },
                 { id: 'booked_offline', label: 'Offline Blocked' },
                 { id: 'available', label: 'Open Available' },
@@ -510,8 +675,9 @@ export const OwnerDashboard: React.FC = () => {
                   const matchingBooking = bookings.find((b) => b.id === slot.bookingId);
                   const isAvailable = slot.status === 'available';
                   const isBlockedOffline = slot.status === 'booked_offline';
-                  const isTokenBooked = slot.status === 'booked_token';
+                  const isHeldOrBooked = slot.status === 'soft_hold' || slot.status === 'booked_token';
                   const isCompleted = slot.status === 'completed';
+                  const standbyCount = slot.standbyQueue?.length || 0;
 
                   return (
                     <tr
@@ -541,12 +707,32 @@ export const OwnerDashboard: React.FC = () => {
 
                       {/* Status */}
                       <td className="py-4 px-6">
-                        {isTokenBooked && matchingBooking && (
+                        {isHeldOrBooked && matchingBooking && (
                           <div className="space-y-1">
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-champagne/60 dark:bg-brunswick-950 text-brunswick dark:text-champagne font-bold text-[11px] border border-brunswick/20 dark:border-champagne/20">
-                              <span className="w-1.5 h-1.5 rounded-full bg-moss animate-ping" />
-                              Token Paid: {matchingBooking.tokenId}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-bold text-[11px] border ${
+                                  matchingBooking.status === 'confirmed'
+                                    ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-400/40'
+                                    : matchingBooking.status === 'pending_approval'
+                                    ? 'bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 border-sky-400/40'
+                                    : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-400/40'
+                                }`}
+                              >
+                                <span className="w-1.5 h-1.5 rounded-full bg-current animate-ping" />
+                                {matchingBooking.status === 'confirmed'
+                                  ? `Confirmed: ${matchingBooking.tokenId}`
+                                  : matchingBooking.status === 'pending_approval'
+                                  ? `Approval Needed: ${matchingBooking.tokenId}`
+                                  : `Soft Hold: ${matchingBooking.tokenId}`}
+                              </span>
+                              {standbyCount > 0 && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-champagne/50 dark:bg-brunswick-800 text-[10px] font-bold text-brunswick dark:text-champagne">
+                                  <Users className="w-3 h-3 text-moss" />
+                                  {standbyCount} standby
+                                </span>
+                              )}
+                            </div>
                             <p className="text-[11px] text-paynes dark:text-champagne/80 font-medium">
                               {matchingBooking.playerName} ({matchingBooking.playerPhone})
                             </p>
@@ -557,7 +743,7 @@ export const OwnerDashboard: React.FC = () => {
                           <div className="space-y-1">
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-moss/20 text-moss-800 dark:bg-moss/30 dark:text-moss-300 font-bold text-[11px] border border-moss/30">
                               <CheckCircle2 className="w-3.5 h-3.5 text-moss" />
-                              Checked-In & Paid Full
+                              Checked-In &amp; Paid Full
                             </span>
                             <p className="text-[11px] text-paynes dark:text-champagne/70">
                               {matchingBooking.playerName}
@@ -586,7 +772,7 @@ export const OwnerDashboard: React.FC = () => {
                           ₹{slot.price}
                         </span>
                         <span className="text-[10px] text-paynes dark:text-champagne/60">
-                          ₹{slot.tokenDeposit} Deposit • ₹{slot.balanceDue} Due
+                          ₹0 Online • ₹{slot.price} at Venue
                         </span>
                       </td>
 
@@ -614,14 +800,36 @@ export const OwnerDashboard: React.FC = () => {
                           </button>
                         )}
 
-                        {isTokenBooked && matchingBooking && (
-                          <button
-                            onClick={() => handleMarkCheckedIn(matchingBooking.tokenId)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-moss hover:bg-moss-600 text-white font-bold transition shadow-sm"
-                          >
-                            <Check className="w-3 h-3" />
-                            <span>Check-In</span>
-                          </button>
+                        {isHeldOrBooked && matchingBooking && (
+                          <div className="inline-flex items-center gap-1.5">
+                            {matchingBooking.status === 'pending_approval' ? (
+                              <button
+                                onClick={() => handleApproveBooking(matchingBooking.id)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-sky-600 hover:bg-sky-700 text-white font-bold transition shadow-sm"
+                              >
+                                <Check className="w-3 h-3" />
+                                <span>Approve</span>
+                              </button>
+                            ) : (
+                              <>
+                                <button
+                                  onClick={() => handleMarkCheckedIn(matchingBooking.tokenId)}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-moss hover:bg-moss-600 text-white font-bold transition shadow-sm"
+                                >
+                                  <Check className="w-3 h-3" />
+                                  <span>Check-In</span>
+                                </button>
+                                <button
+                                  onClick={() => handleMarkNoShow(matchingBooking.id)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-bold transition"
+                                  title="Penalize ghost booking (+1 strike) and promote standby"
+                                >
+                                  <UserX className="w-3 h-3" />
+                                  <span>No-Show</span>
+                                </button>
+                              </>
+                            )}
+                          </div>
                         )}
 
                         {isCompleted && matchingBooking && (

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Turf, TimeSlot, SportType } from '@/types/turf';
 import { useTurf } from '@/context/TurfContext';
-import { Star, MapPin, ArrowUpRight, Clock, Lock } from 'lucide-react';
+import { Star, MapPin, ArrowUpRight, Clock, Lock, Users, X, CheckCircle2, AlertCircle } from 'lucide-react';
 
 interface TurfCardProps {
   turf: Turf;
@@ -94,12 +94,16 @@ const AmenityIcon: React.FC<{ label: string }> = ({ label }) => {
 };
 
 export const TurfCard: React.FC<TurfCardProps> = ({ turf, slots }) => {
-  const { openBookingModal, filterState, isHydrated } = useTurf();
+  const { openBookingModal, joinSlotStandby, filterState, isHydrated } = useTurf();
   const [customSport, setCustomSport] = useState<{
     forFilter: string;
     sport: SportType;
   } | null>(null);
   const [showAllSlots, setShowAllSlots] = useState(false);
+  const [standbySlot, setStandbySlot] = useState<TimeSlot | null>(null);
+  const [standbyName, setStandbyName] = useState('');
+  const [standbyPhone, setStandbyPhone] = useState('');
+  const [standbyFeedback, setStandbyFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const selectedSport: SportType =
     customSport &&
@@ -211,13 +215,13 @@ export const TurfCard: React.FC<TurfCardProps> = ({ turf, slots }) => {
 
               <div className="rounded-xl bg-champagne/45 dark:bg-[#293e1e] border border-brunswick/10 dark:border-transparent px-4 py-3.5">
                 <div className="text-[11px] font-bold uppercase tracking-[0.05em] text-moss-700 dark:text-[#8ce032] mb-1">
-                  Pay Online to Lock
+                  Zero-Gateway Booking
                 </div>
                 <div className="text-xl font-bold text-brunswick dark:text-white leading-tight mb-0.5">
-                  ₹{turf.tokenDepositPrice} Token
+                  ₹0 Due Online
                 </div>
                 <div className="text-xs sm:text-[13px] text-paynes dark:text-[#9eb09a]">
-                  Pay ₹{turf.baseHourlyPrice - turf.tokenDepositPrice} balance at venue
+                  Full ₹{turf.baseHourlyPrice} payable at venue
                 </div>
               </div>
             </div>
@@ -295,28 +299,43 @@ export const TurfCard: React.FC<TurfCardProps> = ({ turf, slots }) => {
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {(showAllSlots ? filteredSlots : filteredSlots.slice(0, 6)).map((slot) => {
                     const isAvailable = slot.status === 'available';
+                    const isSoftHold = slot.status === 'soft_hold';
                     const isBlockedOffline = slot.status === 'booked_offline';
+                    const standbyCount = slot.standbyQueue?.length || 0;
 
                     return (
                       <button
                         type="button"
                         key={slot.id}
-                        disabled={!isAvailable}
-                        onClick={() => isAvailable && openBookingModal(slot)}
+                        disabled={!isAvailable && !isSoftHold}
+                        onClick={() => {
+                          if (isAvailable) {
+                            openBookingModal(slot);
+                          } else if (isSoftHold) {
+                            setStandbySlot(slot);
+                            setStandbyFeedback(null);
+                          }
+                        }}
                         className={`relative p-2.5 rounded-xl border text-left transition-all duration-200 flex flex-col justify-between ${
                           isAvailable
                             ? 'border-brunswick/15 dark:border-[#2e4236] bg-champagne/15 dark:bg-[#16261d] hover:border-moss dark:hover:border-[#8ce032]/60 hover:bg-champagne/35 dark:hover:bg-[#1d3126] text-brunswick dark:text-white cursor-pointer hover:shadow-xs active:scale-95'
+                            : isSoftHold
+                            ? 'border-amber-400/60 dark:border-amber-500/45 bg-amber-50/70 dark:bg-amber-950/35 hover:bg-amber-100/80 dark:hover:bg-amber-950/55 text-amber-950 dark:text-amber-100 cursor-pointer active:scale-95'
                             : isBlockedOffline
                             ? 'border-buff/30 dark:border-[#3b2e26] bg-buff/10 dark:bg-[#18211c] text-paynes dark:text-[#6f8277] cursor-not-allowed opacity-75'
                             : 'border-brunswick/10 dark:border-[#22352a] bg-champagne/10 dark:bg-[#111c16] text-paynes dark:text-[#6f8277] cursor-not-allowed opacity-60'
                         }`}
                       >
-                        <div className="flex items-center justify-between w-full">
+                        <div className="flex items-center justify-between w-full gap-1">
                           <span className="text-[11px] font-bold tracking-tight text-brunswick dark:text-white">
                             {slot.startTime} - {slot.endTime}
                           </span>
                           {isAvailable ? (
                             <span className="w-2 h-2 rounded-full bg-moss dark:bg-[#8ce032] animate-pulse" />
+                          ) : isSoftHold ? (
+                            <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                              Held
+                            </span>
                           ) : (
                             <Lock className="w-3 h-3 text-paynes dark:text-[#6f8277] shrink-0" />
                           )}
@@ -326,22 +345,121 @@ export const TurfCard: React.FC<TurfCardProps> = ({ turf, slots }) => {
                           {isAvailable ? (
                             <>
                               <span className="text-moss-700 dark:text-[#8ce032] font-bold">
-                                ₹{slot.tokenDeposit} Lock
+                                ₹0 Hold
                               </span>
                               <span className="text-paynes dark:text-[#9eb09a]">
-                                ₹{slot.balanceDue} due
+                                ₹{slot.price} venue
                               </span>
                             </>
+                          ) : isSoftHold ? (
+                            <span className="font-bold text-amber-800 dark:text-amber-300 flex items-center justify-between w-full gap-1">
+                              <span className="truncate">Join Free Standby</span>
+                              {standbyCount > 0 && (
+                                <span className="inline-flex items-center gap-0.5 shrink-0">
+                                  <Users className="w-2.5 h-2.5" />
+                                  {standbyCount}
+                                </span>
+                              )}
+                            </span>
                           ) : isBlockedOffline ? (
                             <span className="italic opacity-80">Offline Booked</span>
                           ) : (
-                            <span className="line-through opacity-80">Booked</span>
+                            <span className="line-through opacity-80">Completed</span>
                           )}
                         </div>
                       </button>
                     );
                   })}
                 </div>
+
+                {/* Inline Standby Waitlist Form when clicking a Held (Unconfirmed) slot */}
+                {standbySlot && (
+                  <div className="p-3.5 rounded-2xl bg-amber-50/90 dark:bg-[#232114] border border-amber-400/50 dark:border-amber-500/40 space-y-2.5 animate-fadeIn">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                          <Users className="w-3 h-3" />
+                          Held (Unconfirmed) • {standbySlot.displayTime}
+                        </span>
+                        <p className="text-[11px] text-amber-900/80 dark:text-amber-100/80 mt-0.5">
+                          Auto-releases 90 mins before kickoff if unconfirmed. Join free standby:
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Close standby form"
+                        onClick={() => {
+                          setStandbySlot(null);
+                          setStandbyFeedback(null);
+                        }}
+                        className="p-1 rounded-full hover:bg-amber-200/60 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-200"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        placeholder="Your Name"
+                        maxLength={80}
+                        value={standbyName}
+                        onChange={(e) => setStandbyName(e.target.value)}
+                        className="px-3 py-2 rounded-xl bg-white dark:bg-[#132119] border border-amber-400/40 dark:border-amber-500/30 text-xs font-semibold text-brunswick dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-400/50"
+                      />
+                      <input
+                        type="tel"
+                        placeholder="10-digit mobile"
+                        maxLength={14}
+                        value={standbyPhone}
+                        onChange={(e) => setStandbyPhone(e.target.value)}
+                        className="px-3 py-2 rounded-xl bg-white dark:bg-[#132119] border border-amber-400/40 dark:border-amber-500/30 text-xs font-semibold text-brunswick dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-400/50"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = joinSlotStandby(standbySlot.id, standbyName, standbyPhone);
+                          setStandbyFeedback({
+                            type: res.success ? 'success' : 'error',
+                            text: res.message,
+                          });
+                          if (res.success) {
+                            setStandbyName('');
+                            setStandbyPhone('');
+                          }
+                        }}
+                        className="px-4 py-2 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-xs"
+                      >
+                        Join Free Standby
+                      </button>
+                      <span className="text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                        {(slots.find((s) => s.id === standbySlot.id)?.standbyQueue?.length) ??
+                          (standbySlot.standbyQueue?.length || 0)}{' '}
+                        in queue
+                      </span>
+                    </div>
+
+                    {standbyFeedback && (
+                      <div
+                        className={`p-2 rounded-xl text-[11px] font-semibold flex items-center gap-1.5 ${
+                          standbyFeedback.type === 'success'
+                            ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200'
+                            : 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200'
+                        }`}
+                      >
+                        {standbyFeedback.type === 'success' ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span>{standbyFeedback.text}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {filteredSlots.length > 6 && (
                   <div className="text-center pt-0.5">

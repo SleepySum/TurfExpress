@@ -21,7 +21,13 @@ import {
 } from 'lucide-react';
 
 export const DigitalPassModal: React.FC = () => {
-  const { selectedBookingForPass, closePassModal, checkInBooking } = useTurf();
+  const {
+    selectedBookingForPass,
+    closePassModal,
+    checkInBooking,
+    confirmAttendance,
+    cancelBooking,
+  } = useTurf();
   const [qrState, setQrState] = useState<{ tokenId: string; url: string } | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
   const [shareFeedback, setShareFeedback] = useState<string>('');
@@ -75,6 +81,12 @@ export const DigitalPassModal: React.FC = () => {
 
   const qrDataUrl = qrState?.tokenId === selectedBookingForPass.tokenId ? qrState.url : '';
   const isCheckedIn = selectedBookingForPass.status === 'checked_in';
+  const isConfirmed = selectedBookingForPass.status === 'confirmed';
+  const isSoftHold = selectedBookingForPass.status === 'soft_hold';
+  const isPendingApproval = selectedBookingForPass.status === 'pending_approval';
+  const isNoShow = selectedBookingForPass.status === 'no_show';
+  const isCancelled = selectedBookingForPass.status === 'cancelled';
+  const isCheckInEligible = isSoftHold || isConfirmed;
 
   const copyToken = async () => {
     try {
@@ -154,16 +166,33 @@ export const DigitalPassModal: React.FC = () => {
               </div>
 
               {/* Status Badge */}
-              <div className="text-right">
+              <div className="text-right shrink-0">
                 {isCheckedIn ? (
                   <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-moss/20 text-moss-800 dark:bg-moss/30 dark:text-moss-300 text-xs font-bold border border-moss/30 shadow-xs">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>CHECKED-IN</span>
                   </span>
+                ) : isConfirmed ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-extrabold border border-emerald-400/40 shadow-xs">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>CONFIRMED</span>
+                  </span>
+                ) : isSoftHold ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-extrabold border border-amber-400/40 shadow-xs">
+                    <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+                    <span>SOFT HOLD</span>
+                  </span>
+                ) : isPendingApproval ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 text-xs font-extrabold border border-sky-400/40 shadow-xs">
+                    <span>PENDING APPROVAL</span>
+                  </span>
+                ) : isNoShow ? (
+                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-bold border border-rose-400/40">
+                    <span>NO-SHOW STRIKE</span>
+                  </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-champagne/60 dark:bg-brunswick-950 text-brunswick dark:text-champagne text-xs font-extrabold border border-brunswick/20 dark:border-champagne/20 shadow-xs">
-                    <span className="w-2 h-2 rounded-full bg-moss animate-ping" />
-                    <span>TOKEN ACTIVE</span>
+                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold">
+                    <span>CANCELLED</span>
                   </span>
                 )}
               </div>
@@ -254,12 +283,12 @@ export const DigitalPassModal: React.FC = () => {
               {/* Financial Settlement Breakdown */}
               <div className="space-y-1.5 text-center sm:text-left">
                 <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-moss/20 text-moss-800 dark:bg-moss/30 dark:text-moss-300 text-[10px] font-bold">
-                  <span>₹{selectedBookingForPass.depositPaid} Online Token Paid</span>
+                  <span>₹0 Due Online • Pay at Venue</span>
                 </div>
                 
                 <div>
                   <span className="text-[11px] font-semibold text-paynes dark:text-champagne/60 uppercase tracking-wider block">
-                    Balance Due at Turf:
+                    Full Fee Due at Turf:
                   </span>
                   <span className="text-2xl font-black text-brunswick dark:text-champagne">
                     {isCheckedIn ? (
@@ -274,7 +303,13 @@ export const DigitalPassModal: React.FC = () => {
                 <p className="text-[10px] text-paynes dark:text-champagne/70">
                   {isCheckedIn
                     ? 'Fully settled and verified at the turf gate.'
-                    : 'Pay via UPI or Cash directly to the turf manager upon arrival.'}
+                    : isPendingApproval
+                    ? 'Awaiting Turf Owner Approval — hold activates once verified.'
+                    : isSoftHold
+                    ? 'Confirm attendance 90 mins prior in My Passes, or standby gets promoted.'
+                    : isNoShow || isCancelled
+                    ? 'This reservation is closed and no longer active.'
+                    : 'Attendance confirmed! Pay Cash or UPI directly to the turf manager upon arrival.'}
                 </p>
               </div>
 
@@ -309,15 +344,36 @@ export const DigitalPassModal: React.FC = () => {
               </button>
             </div>
 
+            {isSoftHold && (
+              <button
+                type="button"
+                onClick={() => confirmAttendance(selectedBookingForPass.id)}
+                className="w-full py-2.5 px-4 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition flex items-center justify-center gap-1.5 shadow-md active:scale-95"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Confirm I&apos;m Coming (Lock Against 90-Min Auto-Release)</span>
+              </button>
+            )}
+
+            {(isSoftHold || isConfirmed || isPendingApproval) && (
+              <button
+                type="button"
+                onClick={() => cancelBooking(selectedBookingForPass.id)}
+                className="w-full py-2 px-4 rounded-full border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-bold text-xs transition"
+              >
+                Cancel Pass (Release Slot Without Penalty)
+              </button>
+            )}
+
             {/* Test Simulation Button: Jump to Owner View or Simulate Gate Check-In */}
-            {!isCheckedIn ? (
+            {isCheckInEligible ? (
               <button
                 type="button"
                 onClick={handleSimulateCheckIn}
                 className="w-full py-2.5 px-4 rounded-full bg-moss hover:bg-moss-600 text-white font-bold text-xs transition flex items-center justify-center gap-1.5 shadow-md active:scale-95"
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>Simulate Venue Check-In (Test Owner Flow)</span>
+                <span>Simulate Venue Check-In (Marks Regular + Collects ₹{selectedBookingForPass.balanceDue})</span>
               </button>
             ) : (
               <Link

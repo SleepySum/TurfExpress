@@ -290,8 +290,8 @@ export const generateInitialSlots = (): TimeSlot[] => {
           const slotId = `${turf.id}-${sport}-${dateStr}-${cfg.startTime.replace(':', '')}`;
           const isPeak = cfg.category === 'evening' || cfg.category === 'latenight';
           const price = isPeak ? turf.baseHourlyPrice + 100 : turf.baseHourlyPrice;
-          const tokenDeposit = turf.tokenDepositPrice;
-          const balanceDue = price - tokenDeposit;
+          const tokenDeposit = 0;
+          const balanceDue = price;
 
           slots.push({
             id: slotId,

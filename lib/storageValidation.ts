@@ -1,4 +1,13 @@
-import { Booking, BookingStatus, SlotStatus, SportType, TimeSlot, Turf } from '@/types/turf';
+import {
+  Booking,
+  BookingStatus,
+  PlayerTrustRecord,
+  SlotStatus,
+  SportType,
+  StandbyEntry,
+  TimeSlot,
+  Turf,
+} from '@/types/turf';
 
 const VALID_SPORTS: ReadonlySet<SportType> = new Set([
   'football',
@@ -9,23 +18,40 @@ const VALID_SPORTS: ReadonlySet<SportType> = new Set([
 
 const VALID_SLOT_STATUSES: ReadonlySet<SlotStatus> = new Set([
   'available',
+  'soft_hold',
   'booked_token',
   'booked_offline',
   'completed',
 ]);
 
 const VALID_BOOKING_STATUSES: ReadonlySet<BookingStatus> = new Set([
-  'token_active',
+  'pending_approval',
+  'soft_hold',
+  'confirmed',
   'checked_in',
   'cancelled',
+  'no_show',
 ]);
 
 const VALID_PAYMENT_METHODS: ReadonlySet<Booking['paymentMethod']> = new Set([
+  'Pay at Venue',
   'UPI',
   'GPay',
   'PhonePe',
   'Card',
 ]);
+
+export function normalizePhone(phone: unknown): string {
+  if (typeof phone !== 'string') return '';
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) {
+    return digits.slice(2);
+  }
+  if (digits.length === 11 && digits.startsWith('0')) {
+    return digits.slice(1);
+  }
+  return digits.slice(0, 10);
+}
 
 export function safeStorageGet(key: string): string | null {
   try {
@@ -76,7 +102,10 @@ export function validateAndSanitizeSlots(
   if (!Array.isArray(parsed)) return canonicalSlots;
 
   const canonicalById = new Map<string, TimeSlot>(canonicalSlots.map((s) => [s.id, s]));
-  const statusMap = new Map<string, { status: SlotStatus; bookingId?: string; blockedReason?: string }>();
+  const statusMap = new Map<
+    string,
+    { status: SlotStatus; bookingId?: string; blockedReason?: string; standbyQueue?: StandbyEntry[] }
+  >();
 
   for (const item of parsed) {
     if (!item || typeof item !== 'object') continue;
@@ -96,7 +125,22 @@ export function validateAndSanitizeSlots(
     const blockedReason =
       typeof rec.blockedReason === 'string' ? sanitizeText(rec.blockedReason, 120) : undefined;
 
-    statusMap.set(id, { status, bookingId, blockedReason });
+    const standbyQueue: StandbyEntry[] | undefined = Array.isArray(rec.standbyQueue)
+      ? rec.standbyQueue
+          .map((entry): StandbyEntry | null => {
+            if (!entry || typeof entry !== 'object') return null;
+            const eRec = entry as Record<string, unknown>;
+            const playerName = sanitizeText(eRec.playerName, 80);
+            const phone = normalizePhone(eRec.phone);
+            const joinedAt = sanitizeText(eRec.joinedAt, 40) || new Date().toISOString();
+            if (!playerName || phone.length !== 10) return null;
+            return { playerName, phone, joinedAt };
+          })
+          .filter((e): e is StandbyEntry => Boolean(e))
+          .slice(0, 10)
+      : undefined;
+
+    statusMap.set(id, { status, bookingId, blockedReason, standbyQueue });
   }
 
   if (statusMap.size === 0) return canonicalSlots;
@@ -107,8 +151,15 @@ export function validateAndSanitizeSlots(
     return {
       ...canonical,
       status: saved.status,
-      bookingId: saved.status === 'booked_token' || saved.status === 'completed' ? saved.bookingId : undefined,
+      bookingId:
+        saved.status === 'soft_hold' || saved.status === 'booked_token' || saved.status === 'completed'
+          ? saved.bookingId
+          : undefined,
       blockedReason: saved.status === 'booked_offline' ? saved.blockedReason : undefined,
+      standbyQueue:
+        saved.status === 'soft_hold' && saved.standbyQueue && saved.standbyQueue.length > 0
+          ? saved.standbyQueue
+          : undefined,
     };
   });
 }
@@ -160,16 +211,18 @@ export function validateAndSanitizeBookings(
         : null;
     if (!sport) continue;
 
-    const status =
-      typeof rec.status === 'string' && VALID_BOOKING_STATUSES.has(rec.status as BookingStatus)
-        ? (rec.status as BookingStatus)
-        : 'token_active';
+    const rawStatus = typeof rec.status === 'string' ? rec.status : '';
+    const status: BookingStatus = VALID_BOOKING_STATUSES.has(rawStatus as BookingStatus)
+      ? (rawStatus as BookingStatus)
+      : rawStatus === 'token_active'
+        ? 'soft_hold'
+        : 'soft_hold';
 
     const paymentMethod =
       typeof rec.paymentMethod === 'string' &&
       VALID_PAYMENT_METHODS.has(rec.paymentMethod as Booking['paymentMethod'])
         ? (rec.paymentMethod as Booking['paymentMethod'])
-        : 'UPI';
+        : 'Pay at Venue';
 
     const playerName = sanitizeText(rec.playerName, 80);
     const playerPhone = sanitizeText(rec.playerPhone, 24);
@@ -199,7 +252,8 @@ export function validateAndSanitizeBookings(
           .filter((s): s is TimeSlot => Boolean(s)),
       ];
       totalAmount = allMatched.reduce((sum, s) => sum + s.price, 0);
-      depositPaid = allMatched.reduce((sum, s) => sum + s.tokenDeposit, 0);
+      depositPaid =
+        paymentMethod === 'Pay at Venue' ? 0 : allMatched.reduce((sum, s) => sum + s.tokenDeposit, 0);
     } else {
       const hours =
         typeof rec.durationHours === 'number' &&
@@ -209,7 +263,7 @@ export function validateAndSanitizeBookings(
           ? rec.durationHours
           : 1;
       totalAmount = turf.baseHourlyPrice * hours;
-      depositPaid = turf.tokenDepositPrice * hours;
+      depositPaid = paymentMethod === 'Pay at Venue' ? 0 : turf.tokenDepositPrice * hours;
     }
 
     const balanceDue = Math.max(0, totalAmount - depositPaid);
@@ -249,11 +303,50 @@ export function validateAndSanitizeBookings(
       balanceDue,
       status,
       createdAt: sanitizeText(rec.createdAt, 40) || new Date().toISOString(),
+      confirmedAt: rec.confirmedAt ? sanitizeText(rec.confirmedAt, 40) : undefined,
       checkedInAt: rec.checkedInAt ? sanitizeText(rec.checkedInAt, 40) : undefined,
+      deviceId: rec.deviceId ? sanitizeText(rec.deviceId, 64) : undefined,
+      flaggedReason: rec.flaggedReason ? sanitizeText(rec.flaggedReason, 160) : undefined,
       paymentMethod,
-      paymentTxnId: sanitizeText(rec.paymentTxnId, 40) || 'UPI-VERIFIED',
+      paymentTxnId: sanitizeText(rec.paymentTxnId, 40) || 'PAY-AT-VENUE',
     });
   }
 
   return sanitized;
+}
+
+export function validateAndSanitizeTrustRecords(rawJson: string | null): Record<string, PlayerTrustRecord> {
+  if (!rawJson) return {};
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return {};
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+
+  const result: Record<string, PlayerTrustRecord> = {};
+  for (const [rawKey, rawVal] of Object.entries(parsed as Record<string, unknown>)) {
+    const phone = normalizePhone(rawKey);
+    if (phone.length !== 10 || !rawVal || typeof rawVal !== 'object') continue;
+    const rec = rawVal as Record<string, unknown>;
+    const completedCheckIns =
+      typeof rec.completedCheckIns === 'number' && Number.isFinite(rec.completedCheckIns) && rec.completedCheckIns >= 0
+        ? Math.floor(rec.completedCheckIns)
+        : 0;
+    const noShowStrikes =
+      typeof rec.noShowStrikes === 'number' && Number.isFinite(rec.noShowStrikes) && rec.noShowStrikes >= 0
+        ? Math.floor(rec.noShowStrikes)
+        : 0;
+    result[phone] = {
+      phone,
+      completedCheckIns,
+      noShowStrikes,
+      isBanned: noShowStrikes >= 2,
+    };
+  }
+
+  return result;
 }
