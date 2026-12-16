@@ -44,6 +44,9 @@ interface TurfContextType {
     authCode: string;
     pin: string;
   }) => Promise<{ success: boolean; turfId?: string; error?: string }>;
+  ownerLoginWithGoogle: (
+    turfId?: string
+  ) => Promise<{ success: boolean; turfId?: string; error?: string }>;
   ownerLogout: () => Promise<void>;
   
   // Modals & Active Drawers
@@ -326,6 +329,46 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     }
   };
+
+  const ownerLoginWithGoogle = useCallback(
+    async (
+      turfId?: string
+    ): Promise<{ success: boolean; turfId?: string; error?: string }> => {
+      try {
+        const res = await fetch('/api/owner/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            mode: 'google',
+            turfId: turfId?.trim() || 'all',
+          }),
+        });
+        const data = (await res.json()) as {
+          authenticated?: boolean;
+          turfId?: string;
+          error?: string;
+        };
+        if (res.ok && data.authenticated) {
+          const resolvedTurfId = data.turfId || turfId || 'all';
+          setIsOwnerAuthenticated(true);
+          setAuthenticatedTurfId(resolvedTurfId);
+          setSelectedTurfForOwner(resolvedTurfId);
+          return { success: true, turfId: resolvedTurfId };
+        }
+        return {
+          success: false,
+          error: data.error || 'Access Denied: Your Google account is not whitelisted for PartnerOS.',
+        };
+      } catch {
+        return {
+          success: false,
+          error: 'Unable to reach authentication server. Please try again.',
+        };
+      }
+    },
+    []
+  );
 
   const ownerLogout = async (): Promise<void> => {
     setIsOwnerAuthenticated(false);
@@ -1157,6 +1200,7 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isOwnerAuthChecking,
         authenticatedTurfId,
         ownerLogin,
+        ownerLoginWithGoogle,
         ownerLogout,
         selectedSlotForBooking,
         openBookingModal,

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import { AuthProvider } from '@/components/AuthProvider';
 import { TurfProvider } from '@/context/TurfContext';
 
 export const metadata: Metadata = {
@@ -30,7 +31,9 @@ export default function RootLayout({
             __html: `try{if(localStorage.getItem('turf_theme_v1')==='dark'){document.documentElement.classList.add('dark')}}catch(e){}`,
           }}
         />
-        <TurfProvider>{children}</TurfProvider>
+        <AuthProvider>
+          <TurfProvider>{children}</TurfProvider>
+        </AuthProvider>
       </body>
     </html>
   );

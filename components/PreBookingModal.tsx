@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { useSession, signIn } from 'next-auth/react';
 import { useTurf } from '@/context/TurfContext';
 import { TimeSlot, Turf } from '@/types/turf';
 import confetti from 'canvas-confetti';
@@ -47,6 +48,7 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
   turf,
   closeBookingModal,
 }) => {
+  const { data: session, status } = useSession();
   const {
     createBooking,
     slots,
@@ -54,6 +56,10 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
     hasActiveBookingForIdentity,
     getRecentTurfBookingsCount,
   } = useTurf();
+
+  const googleName = session?.user?.name?.trim() || '';
+  const googleEmail = session?.user?.email?.trim() || '';
+  const isGoogleSignedIn = status === 'authenticated' && Boolean(googleEmail);
 
   const [selectedHours, setSelectedHours] = useState<number>(1);
   const [playerName, setPlayerName] = useState('');
@@ -64,6 +70,9 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [approvalNotice, setApprovalNotice] = useState('');
+
+  const effectivePlayerName = isGoogleSignedIn && googleName ? googleName : playerName;
+  const effectivePlayerEmail = isGoogleSignedIn && googleEmail ? googleEmail : playerEmail;
 
   const handleClose = useCallback(() => {
     setIsProcessing(false);
@@ -229,7 +238,12 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
     e.preventDefault();
     if (isProcessing) return;
 
-    const trimmedName = playerName.trim();
+    if (!isGoogleSignedIn) {
+      setErrorMsg('Please sign in with Google to hold this slot.');
+      return;
+    }
+
+    const trimmedName = effectivePlayerName.trim();
     if (!trimmedName) {
       setErrorMsg('Please enter your full name');
       return;
@@ -240,7 +254,10 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
       return;
     }
 
-    if (playerEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(playerEmail.trim())) {
+    if (
+      effectivePlayerEmail.trim() &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(effectivePlayerEmail.trim())
+    ) {
       setErrorMsg('Please enter a valid email address');
       return;
     }
@@ -270,7 +287,7 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
         durationHours: currentOption.hours,
         playerName: trimmedName,
         playerPhone: normalizedPhone,
-        playerEmail: playerEmail.trim(),
+        playerEmail: effectivePlayerEmail.trim(),
         teamSize,
         specialNotes: specialNotes.trim(),
         paymentMethod: 'Pay at Venue',
@@ -474,7 +491,52 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
             </p>
           </div>
 
-          {/* Form */}
+          {/* Google Sign-In Gate or Form */}
+          {status === 'loading' ? (
+            <div className="p-6 rounded-2xl bg-white/70 dark:bg-brunswick-900/50 border border-brunswick/10 dark:border-champagne/10 animate-pulse space-y-3">
+              <div className="h-4 w-40 rounded bg-champagne/50 dark:bg-brunswick-800" />
+              <div className="h-11 w-full rounded-2xl bg-champagne/40 dark:bg-brunswick-800" />
+            </div>
+          ) : !isGoogleSignedIn ? (
+            <div className="p-6 rounded-3xl bg-white dark:bg-brunswick-900/75 border-2 border-brunswick/15 dark:border-champagne/20 text-center space-y-4 shadow-xs">
+              <div className="w-12 h-12 rounded-2xl bg-champagne/60 dark:bg-brunswick-800 border border-brunswick/15 dark:border-champagne/20 flex items-center justify-center mx-auto">
+                <Lock className="w-5 h-5 text-brunswick dark:text-champagne" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-black text-brunswick dark:text-champagne">
+                  Google Account Verification Required
+                </h3>
+                <p className="text-xs text-paynes dark:text-champagne/70 max-w-sm mx-auto leading-relaxed">
+                  To keep zero-deposit court holds fair for all Nashik players, verify your name and email with Google before reserving this slot.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => signIn('google')}
+                className="w-full py-3.5 px-6 rounded-full bg-brunswick hover:bg-brunswick-800 text-champagne dark:bg-champagne dark:text-brunswick dark:hover:bg-white font-black text-sm transition-all shadow-lg flex items-center justify-center gap-2.5 active:scale-95"
+              >
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                  />
+                </svg>
+                <span>Sign in with Google to Book</span>
+              </button>
+            </div>
+          ) : (
           <form onSubmit={handleConfirmHold} className="space-y-4">
             {/* Dynamic Player Trust Badge & Anti-Abuse Alerts */}
             <div className="space-y-2">
@@ -572,19 +634,28 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
               <div>
                 <label
                   htmlFor="booking-player-name"
-                  className="text-[11px] font-bold text-paynes dark:text-champagne/70 uppercase tracking-wider block mb-1"
+                  className="text-[11px] font-bold text-paynes dark:text-champagne/70 uppercase tracking-wider flex items-center justify-between mb-1"
                 >
-                  Player Name *
+                  <span>Player Name *</span>
+                  <span className="text-[10px] text-moss font-mono flex items-center gap-0.5">
+                    <Lock className="w-2.5 h-2.5" />
+                    Google Verified
+                  </span>
                 </label>
                 <input
                   id="booking-player-name"
                   type="text"
                   required
+                  readOnly={Boolean(googleName)}
                   maxLength={80}
                   placeholder="e.g. Rahul Verma"
-                  value={playerName}
+                  value={effectivePlayerName}
                   onChange={(e) => setPlayerName(e.target.value)}
-                  className="w-full px-3.5 py-3 rounded-2xl bg-white dark:bg-brunswick-900/90 border border-brunswick/15 dark:border-champagne/20 text-sm font-semibold text-brunswick dark:text-champagne placeholder-paynes/40 focus:outline-none focus:ring-2 focus:ring-moss/30 focus:border-moss"
+                  className={`w-full px-3.5 py-3 rounded-2xl border border-brunswick/15 dark:border-champagne/20 text-sm font-semibold text-brunswick dark:text-champagne placeholder-paynes/40 focus:outline-none ${
+                    googleName
+                      ? 'bg-champagne/30 dark:bg-brunswick-900/50 cursor-not-allowed opacity-90'
+                      : 'bg-white dark:bg-brunswick-900/90 focus:ring-2 focus:ring-moss/30 focus:border-moss'
+                  }`}
                 />
               </div>
 
@@ -613,18 +684,23 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
               <div>
                 <label
                   htmlFor="booking-player-email"
-                  className="text-[11px] font-bold text-paynes dark:text-champagne/70 uppercase tracking-wider block mb-1"
+                  className="text-[11px] font-bold text-paynes dark:text-champagne/70 uppercase tracking-wider flex items-center justify-between mb-1"
                 >
-                  Email Address
+                  <span>Email Address</span>
+                  <span className="text-[10px] text-moss font-mono flex items-center gap-0.5">
+                    <Lock className="w-2.5 h-2.5" />
+                    Locked
+                  </span>
                 </label>
                 <input
                   id="booking-player-email"
                   type="email"
+                  readOnly
                   maxLength={120}
                   placeholder="rahul@example.com"
-                  value={playerEmail}
+                  value={effectivePlayerEmail}
                   onChange={(e) => setPlayerEmail(e.target.value)}
-                  className="w-full px-3.5 py-3 rounded-2xl bg-white dark:bg-brunswick-900/90 border border-brunswick/15 dark:border-champagne/20 text-sm font-semibold text-brunswick dark:text-champagne placeholder-paynes/40 focus:outline-none focus:ring-2 focus:ring-moss/30 focus:border-moss"
+                  className="w-full px-3.5 py-3 rounded-2xl bg-champagne/30 dark:bg-brunswick-900/50 border border-brunswick/15 dark:border-champagne/20 text-sm font-semibold text-brunswick dark:text-champagne placeholder-paynes/40 cursor-not-allowed opacity-90 focus:outline-none"
                 />
               </div>
 
@@ -704,6 +780,7 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
               </p>
             </div>
           </form>
+          )}
 
         </div>
 

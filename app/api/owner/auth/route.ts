@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
+import { auth } from '@/auth';
 
 const SESSION_COOKIE_NAME = 'turfsync_owner_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 8; // 8 hours
@@ -163,7 +164,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let body: { turfId?: unknown; authCode?: unknown; pin?: unknown };
+  let body: { mode?: unknown; turfId?: unknown; authCode?: unknown; pin?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -174,6 +175,51 @@ export async function POST(req: NextRequest) {
   }
 
   const submittedTurfId = typeof body.turfId === 'string' ? body.turfId.trim() : '';
+
+  // Authorized Partner Google OAuth Whitelist Verification
+  if (body.mode === 'google') {
+    const session = await auth();
+    const userEmail = session?.user?.email?.trim().toLowerCase() || '';
+    if (!userEmail) {
+      return NextResponse.json(
+        { authenticated: false, error: 'Please sign in with Google first to verify partner access.' },
+        { status: 401 }
+      );
+    }
+
+    const whitelist = (process.env.NEXT_PUBLIC_OWNER_EMAILS || '')
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+
+    if (!whitelist.includes(userEmail)) {
+      return NextResponse.json(
+        {
+          authenticated: false,
+          error: `Access Denied: ${session?.user?.email} is not on the authorized partner whitelist.`,
+        },
+        { status: 403 }
+      );
+    }
+
+    const sessionTurfId = submittedTurfId || 'all';
+    const exp = Math.floor(now / 1000) + SESSION_TTL_SECONDS;
+    const token = signSessionToken(sessionTurfId, exp);
+
+    const response = NextResponse.json(
+      { authenticated: true, turfId: sessionTurfId },
+      { status: 200 }
+    );
+    response.cookies.set(SESSION_COOKIE_NAME, token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: isHttpsRequest(req),
+      path: '/',
+      maxAge: SESSION_TTL_SECONDS,
+    });
+    return response;
+  }
+
   const submittedAuthCode =
     typeof body.authCode === 'string' ? body.authCode.trim().toUpperCase() : '';
   const submittedPin = typeof body.pin === 'string' ? body.pin.trim() : '';
