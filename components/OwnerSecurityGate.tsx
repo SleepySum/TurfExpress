@@ -63,9 +63,6 @@ export const OwnerSecurityGate: React.FC = () => {
               <span className="text-paynes">urf</span>
               <span className="text-champagne font-extrabold">Sync</span> <span className="text-moss font-bold">PartnerOS</span>
             </span>
-            <span className="text-[10px] tracking-widest uppercase font-semibold text-champagne/60 block -mt-0.5">
-              Restricted Partner Portal
-            </span>
           </div>
         </div>
 
@@ -193,13 +190,6 @@ export const OwnerSecurityGate: React.FC = () => {
               )}
             </button>
           </form>
-
-          {/* Security Notice */}
-          <div className="pt-2 border-t border-champagne/15 text-center">
-            <p className="text-[11px] text-champagne/60">
-              Protected by HttpOnly signed session cookies and brute-force rate limiting.
-            </p>
-          </div>
 
         </div>
       </div>

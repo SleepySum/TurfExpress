@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useTurf } from '@/context/TurfContext';
 import QRCode from 'qrcode';
 import {
@@ -21,6 +22,8 @@ import {
 } from 'lucide-react';
 
 export const DigitalPassModal: React.FC = () => {
+  const pathname = usePathname();
+  const isOnOwnerPortal = pathname?.startsWith('/owner-portal') ?? false;
   const {
     selectedBookingForPass,
     closePassModal,
@@ -374,6 +377,14 @@ export const DigitalPassModal: React.FC = () => {
               >
                 <ShieldCheck className="w-4 h-4" />
                 <span>Simulate Venue Check-In (Marks Regular + Collects ₹{selectedBookingForPass.balanceDue})</span>
+              </button>
+            ) : isOnOwnerPortal ? (
+              <button
+                type="button"
+                onClick={closePassModal}
+                className="w-full py-2.5 px-4 rounded-full bg-brunswick text-champagne hover:bg-brunswick-800 dark:bg-champagne dark:text-brunswick dark:hover:bg-champagne/90 font-bold text-xs transition flex items-center justify-center gap-1.5 shadow-md active:scale-95"
+              >
+                <span>Done &amp; Return to Partner Dashboard</span>
               </button>
             ) : (
               <Link
