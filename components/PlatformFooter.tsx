@@ -490,7 +490,7 @@ export const PlatformFooter: React.FC = () => {
         {/* MODULE D: Bottom Legal Bar & Watermark */}
         {/* ========================================================================= */}
         <div className="relative z-10 pt-2 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-champagne/60">
-          <p>© {new Date().getFullYear()} TurfSync. Built with Golf Club & Brunswick Green design principles.</p>
+          <p>© {new Date().getFullYear()} TurfSync.</p>
 
           <div className="flex items-center gap-3 flex-wrap">
             <button
