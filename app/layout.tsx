@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { TurfProvider } from '@/context/TurfContext';
 import { PixelThemeTransition } from '@/components/PixelThemeTransition';
+import { PixelCursor } from '@/components/PixelCursor';
 
 export const metadata: Metadata = {
   title: 'Horizon Turfs — City Sports Turf Booking & Owner Portal',
@@ -34,6 +35,7 @@ export default function RootLayout({
         <TurfProvider>
           {children}
           <PixelThemeTransition />
+          <PixelCursor />
         </TurfProvider>
       </body>
     </html>
