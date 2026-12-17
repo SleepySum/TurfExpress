@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
-import { AuthProvider } from '@/components/AuthProvider';
 import { TurfProvider } from '@/context/TurfContext';
+import { PixelThemeTransition } from '@/components/PixelThemeTransition';
 
 export const metadata: Metadata = {
   title: 'Horizon Turfs — City Sports Turf Booking & Owner Portal',
@@ -31,9 +31,10 @@ export default function RootLayout({
             __html: `try{if(localStorage.getItem('turf_theme_v1')==='dark'){document.documentElement.classList.add('dark')}}catch(e){}`,
           }}
         />
-        <AuthProvider>
-          <TurfProvider>{children}</TurfProvider>
-        </AuthProvider>
+        <TurfProvider>
+          {children}
+          <PixelThemeTransition />
+        </TurfProvider>
       </body>
     </html>
   );

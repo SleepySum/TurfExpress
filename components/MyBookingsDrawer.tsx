@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useSession } from 'next-auth/react';
 import { useTurf } from '@/context/TurfContext';
 import { TimeSlot } from '@/types/turf';
 import {
@@ -36,8 +35,6 @@ function getConfirmationCountdown(slot: TimeSlot | undefined, nowMs: number): st
 }
 
 export const MyBookingsDrawer: React.FC = () => {
-  const { data: session } = useSession();
-  const signedInEmail = session?.user?.email?.trim().toLowerCase() || '';
   const {
     isMyBookingsOpen,
     setIsMyBookingsOpen,
@@ -127,9 +124,6 @@ export const MyBookingsDrawer: React.FC = () => {
               const isNoShow = booking.status === 'no_show';
               const isCancelled = booking.status === 'cancelled';
               const canCancel = isSoftHold || isConfirmed || isPendingApproval;
-              const matchesSignedInAccount =
-                Boolean(signedInEmail) &&
-                booking.playerEmail.trim().toLowerCase() === signedInEmail;
               const matchedSlot = slotMap.get(booking.slotId);
               const countdownText = isSoftHold ? getConfirmationCountdown(matchedSlot, nowMs) : '';
 
@@ -140,24 +134,13 @@ export const MyBookingsDrawer: React.FC = () => {
                     setIsMyBookingsOpen(false);
                     openPassModal(booking);
                   }}
-                  className={`p-4 rounded-2xl transition cursor-pointer space-y-3 group shadow-xs ${
-                    matchesSignedInAccount
-                      ? 'border-2 border-moss bg-moss/5 dark:bg-brunswick-900/90 ring-2 ring-moss/20'
-                      : 'border border-brunswick/15 dark:border-champagne/15 bg-white dark:bg-brunswick-900/60 hover:border-moss'
-                  }`}
+                  className="p-4 rounded-2xl border border-brunswick/15 dark:border-champagne/15 bg-white dark:bg-brunswick-900/60 hover:border-moss transition cursor-pointer space-y-3 group shadow-xs"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-brunswick text-champagne dark:bg-champagne dark:text-brunswick">
-                          {booking.tokenId}
-                        </span>
-                        {matchesSignedInAccount && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-moss text-white">
-                            Your Account
-                          </span>
-                        )}
-                      </div>
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-brunswick text-champagne dark:bg-champagne dark:text-brunswick">
+                        {booking.tokenId}
+                      </span>
                       <h4 className="font-bold text-sm text-brunswick dark:text-champagne mt-1.5 group-hover:text-moss transition">
                         {booking.turfName}
                       </h4>

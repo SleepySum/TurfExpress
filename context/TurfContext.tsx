@@ -44,9 +44,6 @@ interface TurfContextType {
     authCode: string;
     pin: string;
   }) => Promise<{ success: boolean; turfId?: string; error?: string }>;
-  ownerLoginWithGoogle: (
-    turfId?: string
-  ) => Promise<{ success: boolean; turfId?: string; error?: string }>;
   ownerLogout: () => Promise<void>;
   
   // Modals & Active Drawers
@@ -102,6 +99,12 @@ interface TurfContextType {
   setFilterState: React.Dispatch<React.SetStateAction<FilterState>>;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
+  themeTransition: { targetTheme: 'light' | 'dark'; id: number } | null;
+  isTransitioningTheme: boolean;
+  themeFlashSignal: number;
+  triggerThemeTransition: (targetTheme?: 'light' | 'dark') => void;
+  commitThemeTransitionTarget: (targetTheme: 'light' | 'dark') => void;
+  finishThemeTransition: () => void;
 
   // Computed
   isHydrated: boolean;
@@ -179,6 +182,12 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Dark/Light Theme
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [themeTransition, setThemeTransition] = useState<{
+    targetTheme: 'light' | 'dark';
+    id: number;
+  } | null>(null);
+  const [themeFlashSignal, setThemeFlashSignal] = useState<number>(0);
+  const isTransitioningTheme = themeTransition !== null;
   const hasLoadedStorageRef = useRef<boolean>(false);
   const isHydrated = useSyncExternalStore(
     () => () => {},
@@ -330,46 +339,6 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const ownerLoginWithGoogle = useCallback(
-    async (
-      turfId?: string
-    ): Promise<{ success: boolean; turfId?: string; error?: string }> => {
-      try {
-        const res = await fetch('/api/owner/auth', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({
-            mode: 'google',
-            turfId: turfId?.trim() || 'all',
-          }),
-        });
-        const data = (await res.json()) as {
-          authenticated?: boolean;
-          turfId?: string;
-          error?: string;
-        };
-        if (res.ok && data.authenticated) {
-          const resolvedTurfId = data.turfId || turfId || 'all';
-          setIsOwnerAuthenticated(true);
-          setAuthenticatedTurfId(resolvedTurfId);
-          setSelectedTurfForOwner(resolvedTurfId);
-          return { success: true, turfId: resolvedTurfId };
-        }
-        return {
-          success: false,
-          error: data.error || 'Access Denied: Your Google account is not whitelisted for PartnerOS.',
-        };
-      } catch {
-        return {
-          success: false,
-          error: 'Unable to reach authentication server. Please try again.',
-        };
-      }
-    },
-    []
-  );
-
   const ownerLogout = async (): Promise<void> => {
     setIsOwnerAuthenticated(false);
     setAuthenticatedTurfId(null);
@@ -380,17 +349,44 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const toggleTheme = () => {
-    setTheme((prev) => {
-      const next = prev === 'light' ? 'dark' : 'light';
-      safeStorageSet('turf_theme_v1', next);
-      if (next === 'dark') {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
+  const commitThemeTransitionTarget = useCallback((targetTheme: 'light' | 'dark') => {
+    safeStorageSet('turf_theme_v1', targetTheme);
+    if (targetTheme === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+    setTheme(targetTheme);
+  }, []);
+
+  const finishThemeTransition = useCallback(() => {
+    setThemeTransition(null);
+    setThemeFlashSignal((s) => s + 1);
+  }, []);
+
+  const triggerThemeTransition = useCallback(
+    (targetTheme?: 'light' | 'dark') => {
+      if (themeTransition !== null) return;
+      const next: 'light' | 'dark' = targetTheme ?? (theme === 'light' ? 'dark' : 'light');
+      if (next === theme) return;
+
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (reducedMotion) {
+        commitThemeTransitionTarget(next);
+        setThemeFlashSignal((s) => s + 1);
+        return;
       }
-      return next;
-    });
+
+      setThemeTransition({ targetTheme: next, id: Date.now() });
+    },
+    [theme, themeTransition, commitThemeTransitionTarget]
+  );
+
+  const toggleTheme = () => {
+    triggerThemeTransition();
   };
 
   const openBookingModal = (slot: TimeSlot) => {
@@ -1200,7 +1196,6 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isOwnerAuthChecking,
         authenticatedTurfId,
         ownerLogin,
-        ownerLoginWithGoogle,
         ownerLogout,
         selectedSlotForBooking,
         openBookingModal,
@@ -1230,6 +1225,12 @@ export const TurfProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setFilterState,
         theme,
         toggleTheme,
+        themeTransition,
+        isTransitioningTheme,
+        themeFlashSignal,
+        triggerThemeTransition,
+        commitThemeTransitionTarget,
+        finishThemeTransition,
         isHydrated,
         ownerKPIs,
         totalAvailableSlotsToday,
