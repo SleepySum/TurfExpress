@@ -42,8 +42,7 @@ export const OwnerPortalNav: React.FC = () => {
                 <span className="text-paynes">urf</span>
                 <span className="text-brunswick dark:text-champagne font-extrabold">Sync</span> <span className="text-moss font-bold">PartnerOS</span>
               </span>
-              <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-champagne/60 dark:bg-moss/20 text-brunswick dark:text-moss-300 border border-brunswick/15 dark:border-moss/40 text-[10px] font-extrabold uppercase tracking-wider">
-                <span className="w-1.5 h-1.5 rounded-full bg-moss animate-pulse" />
+              <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full bg-champagne/60 dark:bg-moss/20 text-brunswick dark:text-moss-300 border border-brunswick/15 dark:border-moss/40 text-[10px] font-extrabold uppercase tracking-wider">
                 Verified Partner
               </span>
             </div>
@@ -81,8 +80,7 @@ export const OwnerPortalNav: React.FC = () => {
         <div className="flex items-center gap-2.5">
           
           {/* Live Pending Arrivals Indicator */}
-          <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-champagne/40 dark:bg-brunswick-900/80 border border-brunswick/15 dark:border-champagne/20 text-xs font-semibold text-brunswick dark:text-champagne">
-            <span className="w-2 h-2 rounded-full bg-buff animate-ping" />
+          <div className="hidden sm:flex items-center px-3 py-1.5 rounded-xl bg-champagne/40 dark:bg-brunswick-900/80 border border-brunswick/15 dark:border-champagne/20 text-xs font-semibold text-brunswick dark:text-champagne">
             <span>{activeArrivals} Awaiting Arrival</span>
           </div>
 

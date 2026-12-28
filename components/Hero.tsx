@@ -24,8 +24,7 @@ export const Hero: React.FC<HeroProps> = ({ onExploreClick }) => {
           
           {/* Top Tag & Context */}
           <div className="space-y-4">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-brunswick/20 dark:border-champagne/20 bg-white/70 dark:bg-brunswick-800/80 text-brunswick dark:text-champagne text-xs font-semibold tracking-wide shadow-xs">
-              <span className="w-2 h-2 rounded-full bg-moss animate-ping" />
+            <div className="inline-flex items-center px-3.5 py-1.5 rounded-full border border-brunswick/20 dark:border-champagne/20 bg-white/70 dark:bg-brunswick-800/80 text-brunswick dark:text-champagne text-xs font-semibold tracking-wide shadow-xs">
               <span>Nashik Sports Arena Pass • Zero-Deposit Hold</span>
             </div>
 
@@ -62,9 +61,8 @@ export const Hero: React.FC<HeroProps> = ({ onExploreClick }) => {
 
               <button
                 onClick={onExploreClick}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-full border border-brunswick/20 dark:border-champagne/20 bg-white/70 dark:bg-brunswick-800/80 text-brunswick dark:text-champagne text-xs font-bold transition hover:bg-white dark:hover:bg-brunswick-700 shadow-xs"
+                className="flex items-center px-4 py-2.5 rounded-full border border-brunswick/20 dark:border-champagne/20 bg-white/70 dark:bg-brunswick-800/80 text-brunswick dark:text-champagne text-xs font-bold transition hover:bg-white dark:hover:bg-brunswick-700 shadow-xs"
               >
-                <span className="w-2 h-2 rounded-full bg-moss animate-pulse shrink-0" />
                 <span>
                   {isHydrated ? `${totalAvailableSlotsToday} Open Slots Tonight` : 'Loading Live Slots...'}
                 </span>
@@ -95,11 +93,10 @@ export const Hero: React.FC<HeroProps> = ({ onExploreClick }) => {
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_58%,rgba(11,25,19,0.72)_100%)]" />
           </div>
 
-          {/* Top Pill Overlay: Arena Status */}
+          {/* Top Pill Overlay */}
           <div className="relative z-10 flex items-center justify-between">
-            <span className="px-3.5 py-1.5 rounded-full bg-brunswick-950/80 backdrop-blur-md border border-champagne/20 text-champagne font-bold text-xs tracking-wider uppercase shadow-sm flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-moss" />
-              <span>Nashik Premier Arenas</span>
+            <span className="px-3.5 py-1.5 rounded-full bg-brunswick-950/80 backdrop-blur-md border border-champagne/20 text-champagne font-bold text-xs tracking-wider uppercase shadow-sm">
+              Nashik Premier Arenas
             </span>
           </div>
 

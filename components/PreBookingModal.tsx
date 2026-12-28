@@ -311,12 +311,9 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
         {/* Header */}
         <div className="p-5 sm:p-6 border-b border-brunswick/10 dark:border-champagne/10 bg-champagne/30 dark:bg-brunswick-900/60 flex items-center justify-between">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-moss animate-pulse" />
-              <span className="text-[11px] font-bold text-moss uppercase tracking-widest">
-                Zero-Gateway • Pay at Venue
-              </span>
-            </div>
+            <span className="text-[11px] font-bold text-moss uppercase tracking-widest block">
+              Zero-Gateway • Pay at Venue
+            </span>
             <h2 className="text-xl font-black text-brunswick dark:text-champagne tracking-tight mt-0.5">
               Instant Court Hold Drawer
             </h2>
@@ -401,7 +398,7 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
                       </span>
                       {canSelect ? (
                         isSelected ? (
-                          <span className="w-2 h-2 rounded-full bg-moss" />
+                          <span className="text-[9px] font-bold text-moss">Selected</span>
                         ) : (
                           <span className="text-[9px] font-bold text-moss">Open</span>
                         )
@@ -448,12 +445,9 @@ const PreBookingModalContent: React.FC<PreBookingModalContentProps> = ({
             </div>
 
             <div className="flex items-center justify-between text-sm py-2 border-y border-brunswick/10 dark:border-champagne/10">
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-moss" />
-                <span className="font-black text-brunswick dark:text-champagne">
-                  Pay Online Today:
-                </span>
-              </div>
+              <span className="font-black text-brunswick dark:text-champagne">
+                Pay Online Today:
+              </span>
               <span className="font-black text-lg text-moss dark:text-moss-300">
                 ₹0 due now
               </span>

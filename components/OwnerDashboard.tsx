@@ -181,12 +181,9 @@ export const OwnerDashboard: React.FC = () => {
       {/* Top Banner: Owner Portal Identity & Turf Switcher (Brunswick Green Theme) */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-6 sm:p-8 rounded-[32px] sm:rounded-[36px] bg-brunswick text-champagne border border-brunswick-800 shadow-xl">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-moss animate-pulse" />
-            <span className="text-xs font-bold uppercase tracking-widest text-moss">
-              Partner Management Portal
-            </span>
-          </div>
+          <span className="text-xs font-bold uppercase tracking-widest text-moss block">
+            Partner Management Portal
+          </span>
           <h2 className="text-2xl sm:text-3xl font-black tracking-tight mt-1 text-champagne">
             {currentTurf ? currentTurf.name : 'All Managed City Turfs'}
           </h2>
@@ -711,7 +708,7 @@ export const OwnerDashboard: React.FC = () => {
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span
-                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-bold text-[11px] border ${
+                                className={`inline-flex items-center px-3 py-1 rounded-full font-bold text-[11px] border ${
                                   matchingBooking.status === 'confirmed'
                                     ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-400/40'
                                     : matchingBooking.status === 'pending_approval'
@@ -719,7 +716,6 @@ export const OwnerDashboard: React.FC = () => {
                                     : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-400/40'
                                 }`}
                               >
-                                <span className="w-1.5 h-1.5 rounded-full bg-current animate-ping" />
                                 {matchingBooking.status === 'confirmed'
                                   ? `Confirmed: ${matchingBooking.tokenId}`
                                   : matchingBooking.status === 'pending_approval'
@@ -759,8 +755,7 @@ export const OwnerDashboard: React.FC = () => {
                         )}
 
                         {isAvailable && (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-moss/10 dark:bg-moss/20 text-moss-800 dark:text-moss-300 font-semibold text-[11px] border border-moss/20">
-                            <span className="w-1.5 h-1.5 rounded-full bg-moss" />
+                          <span className="inline-flex items-center px-3 py-1 rounded-full bg-moss/10 dark:bg-moss/20 text-moss-800 dark:text-moss-300 font-semibold text-[11px] border border-moss/20">
                             Open on City Platform
                           </span>
                         )}

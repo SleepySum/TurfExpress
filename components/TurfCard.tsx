@@ -267,8 +267,7 @@ export const TurfCard: React.FC<TurfCardProps> = ({ turf, slots }) => {
                   <span>Syncing slots...</span>
                 </div>
               ) : availableCount > 0 ? (
-                <div className="inline-flex items-center gap-1.5 bg-moss/15 text-moss-800 dark:bg-[#23381c] dark:text-[#8ce032] text-xs font-semibold px-3.5 py-1.5 rounded-lg">
-                  <span className="w-1.5 h-1.5 rounded-full bg-moss dark:bg-[#8ce032] animate-pulse" />
+                <div className="inline-flex items-center bg-moss/15 text-moss-800 dark:bg-[#23381c] dark:text-[#8ce032] text-xs font-semibold px-3.5 py-1.5 rounded-lg">
                   <span>{availableCount} available</span>
                 </div>
               ) : filteredSlots.length === 0 ? (
@@ -331,7 +330,9 @@ export const TurfCard: React.FC<TurfCardProps> = ({ turf, slots }) => {
                             {slot.startTime} - {slot.endTime}
                           </span>
                           {isAvailable ? (
-                            <span className="w-2 h-2 rounded-full bg-moss dark:bg-[#8ce032] animate-pulse" />
+                            <span className="text-[9px] font-bold uppercase text-moss-700 dark:text-[#8ce032]">
+                              Open
+                            </span>
                           ) : isSoftHold ? (
                             <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30">
                               Held

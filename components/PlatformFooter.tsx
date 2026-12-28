@@ -171,12 +171,9 @@ export const PlatformFooter: React.FC = () => {
           
           {/* Left Side: Working Token Finder */}
           <div className="lg:col-span-7 space-y-3">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-moss animate-pulse" />
-              <span className="text-xs font-bold uppercase tracking-wider text-moss">
-                Self-Service Gate Pass Retrieval
-              </span>
-            </div>
+            <span className="text-xs font-bold uppercase tracking-wider text-moss block">
+              Self-Service Gate Pass Retrieval
+            </span>
             
             <h3 className="text-base sm:text-lg font-bold text-champagne tracking-tight">
               Already booked a slot? Retrieve your Digital Gate Token.
@@ -278,9 +275,8 @@ export const PlatformFooter: React.FC = () => {
               The unified city sports turf remaining-slot booking platform. Lock prime evening pitches with a transparent ~15% micro-deposit (₹150) and settle the rest directly with the venue manager.
             </p>
 
-            {/* Live City Status Pill */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-moss/20 border border-moss/40 text-champagne text-xs font-semibold shadow-sm">
-              <span className="w-2 h-2 rounded-full bg-moss animate-ping" />
+            {/* Live City Slots Summary Pill */}
+            <div className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-moss/20 border border-moss/40 text-champagne text-xs font-semibold shadow-sm">
               <span>Live Sync: {totalAvailableSlotsToday} Remaining Slots Tonight</span>
             </div>
           </div>

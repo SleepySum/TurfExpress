@@ -77,12 +77,9 @@ export const PlayerView: React.FC = () => {
       {/* Grid Header & Live Status */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-moss animate-pulse" />
-            <h2 className="text-xl sm:text-2xl font-black text-brunswick dark:text-champagne tracking-tight">
-              Live Remaining Slots in Nashik
-            </h2>
-          </div>
+          <h2 className="text-xl sm:text-2xl font-black text-brunswick dark:text-champagne tracking-tight">
+            Live Remaining Slots in Nashik
+          </h2>
           <p className="text-xs sm:text-sm text-paynes dark:text-champagne/70 mt-0.5">
             Showing {sortedTurfs.length} verified arenas •{' '}
             {isHydrated ? `${totalSlotsMatching} remaining slots available for booking` : 'Syncing live slots...'}

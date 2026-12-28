@@ -181,8 +181,7 @@ export const DigitalPassModal: React.FC = () => {
                     <span>CONFIRMED</span>
                   </span>
                 ) : isSoftHold ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-extrabold border border-amber-400/40 shadow-xs">
-                    <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+                  <span className="inline-flex items-center px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-extrabold border border-amber-400/40 shadow-xs">
                     <span>SOFT HOLD</span>
                   </span>
                 ) : isPendingApproval ? (
